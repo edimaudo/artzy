@@ -1,0 +1,125 @@
+{
+  "brand": {
+    "name": "artzy",
+    "description": "Canadian art discovery, education, room visualization and acquisition for art-curious consumers"
+  },
+  "networks": [
+    {
+      "name": "artzy",
+      "front_man": "gallery_curator",
+      "hocon": "/artzy.network.json",
+      "description": "Artwork discovery, art education, room visualization and acquisition",
+      "tags": [
+        "art",
+        "canadian-art",
+        "gallery",
+        "acquisition",
+        "art-collecting"
+      ],
+      "sample_queries": [
+        "Find a Canadian abstract painting for a 36 by 48 inch wall within my budget.",
+        "Explain the difference between oil and acrylic for this artwork.",
+        "Preview this artwork in a warm living room.",
+        "Request a framing and delivery quote for the selected artwork."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "byok_router": "https://api.otari.ai/api/v1",
+    "model": "alibaba/qwen3.8-flash",
+    "requires_visitor_key": true,
+    "publisher_funded": false,
+    "visitor_configuration": true,
+    "supported_providers": [
+      {
+        "id": "mozilla_otari",
+        "label": "Mozilla Otari",
+        "protocol": "openai-compatible"
+      },
+      {
+        "id": "openrouter",
+        "label": "OpenRouter",
+        "protocol": "openai-compatible"
+      },
+      {
+        "id": "openai",
+        "label": "OpenAI",
+        "protocol": "openai-compatible"
+      },
+      {
+        "id": "ollama",
+        "label": "Local Ollama",
+        "protocol": "openai-compatible"
+      },
+      {
+        "id": "custom",
+        "label": "Custom OpenAI-compatible endpoint",
+        "protocol": "openai-compatible"
+      }
+    ]
+  },
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Public peer network artifacts may be fetched only after the browser runtime obtains explicit, origin-specific user consent. Every additional origin requires a fresh consent decision."
+  },
+  "actions": {
+    "version": 1,
+    "module": "/site-actions.js",
+    "callerOrigins": []
+  },
+  "runtime_module": "/runtime.js",
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "artzy",
+        "front_man": "gallery_curator",
+        "aliases": [
+          "artzy",
+          "gallery_curator"
+        ],
+        "url": "https://artzy-agent.invalid/artzy"
+      }
+    ],
+    "imports": [
+      {
+        "network": "artzy",
+        "reference": "framing_logistics_network",
+        "callers": [
+          "gallery_curator"
+        ],
+        "status": "pending"
+      }
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "mcp": {
+    "servers": [
+      {
+        "name": "artzy-public-capabilities",
+        "url": "https://artzy-agent-mcp.invalid/api/mcp",
+        "transport": "streamable-http",
+        "authentication": "none; public read-only tools",
+        "protocol_version": "2026-07-28",
+        "tools": [
+          "search_local_artworks",
+          "get_art_collecting_guide"
+        ],
+        "supported_protocol_versions": [
+          "2026-07-28",
+          "2025-11-25",
+          "2025-06-18"
+        ],
+        "legacy_protocol_versions": [
+          "2025-11-25",
+          "2025-06-18"
+        ]
+      }
+    ]
+  },
+  "agentic_web_profile": "0.3"
+}

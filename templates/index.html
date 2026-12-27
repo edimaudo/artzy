@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-scale="medium" data-framing-network-url="{{ framing_network_url }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Meet artists working in Canada, explore original artworks and preview works in your space.">
+  <title>artzy — Find art for your space</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v=20261226-curatorial-studio">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand" href="#artists" aria-label="artzy home">artzy</a>
+    <nav class="primary-nav" aria-label="Main navigation">
+      <button type="button" class="nav-link is-active" data-view="artists">Artists</button>
+      <button type="button" class="nav-link" data-view="discover">Marketplace</button>
+      <button type="button" class="nav-link" data-view="collection">My collection</button>
+    </nav>
+    <div class="topbar-actions">
+      <div class="pref-group" role="group" aria-label="Colour theme">
+        <button type="button" data-theme="light" aria-pressed="true">Light</button>
+        <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+      <div class="pref-group text-size" role="group" aria-label="Text size">
+        <button type="button" data-scale="small" aria-pressed="false" aria-label="Small text">A</button>
+        <button type="button" data-scale="medium" aria-pressed="true" aria-label="Medium text">A</button>
+        <button type="button" data-scale="large" aria-pressed="false" aria-label="Large text">A+</button>
+      </div>
+      <button type="button" class="settings-button" id="settings-open">Settings</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page artists-page" id="artists-view" aria-labelledby="artists-heading">
+      <div class="artists-intro">
+        <div><h1 id="artists-heading">Meet the artists.</h1><p>Meet artists working in Canada. Learn about their background, influences, materials and approach to making.</p></div>
+        <button type="button" class="button secondary" id="artist-guide-open">Learn about art and materials</button>
+      </div>
+      <div class="artist-directory-heading"><div><h2>Artists and their practice</h2><p>Start with the artist. Explore how they work, what inspires them and what to notice in a featured piece.</p></div></div>
+      <div class="artist-grid" id="artist-grid"></div>
+    </section>
+
+    <section class="page discover-page" id="discover-view" hidden aria-labelledby="discover-heading">
+      <div class="discover-intro">
+        <div><h1 id="discover-heading">Explore original artwork.</h1><p class="intro-copy">Study each work’s composition, colour, texture and scale. Read the artist’s description, compare details and preview the work in your space.</p></div>
+        <form class="search-form" id="search-form">
+          <label class="visually-hidden" for="search-input">Search by artist, title or medium</label>
+          <input id="search-input" name="q" type="search" placeholder="Search by artist, title or medium">
+          <button class="button primary" type="submit">Search</button>
+        </form>
+      </div>
+      <div class="filter-bar">
+        <span class="marketplace-guidance">Original artworks · Source-linked listings · Visual notes</span>
+        <button type="button" class="filter-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filters</button>
+      </div>
+      <form class="filters-panel" id="filters-panel" hidden>
+        <div class="field"><label for="filter-city">Artist location</label><select id="filter-city"><option value="">Any location</option></select></div>
+        <div class="field"><label for="filter-style">Style</label><select id="filter-style"><option value="">Any style</option></select></div>
+        <div class="field"><label for="filter-medium">Medium</label><select id="filter-medium"><option value="">Any medium</option></select></div>
+        <div class="field"><label for="filter-price">Maximum purchase price (CAD)</label><input id="filter-price" type="number" min="0" step="50" inputmode="numeric" placeholder="No limit"></div>
+        <div class="field"><label for="filter-rent-price">Maximum monthly rental (CAD)</label><input id="filter-rent-price" type="number" min="0" step="10" inputmode="numeric" placeholder="No limit"></div>
+        <div class="field"><label for="filter-width">Minimum width (in)</label><input id="filter-width" type="number" min="0" step="1" placeholder="Any"></div>
+        <div class="field"><label for="filter-max-width">Maximum width (in)</label><input id="filter-max-width" type="number" min="0" step="1" placeholder="Any"></div>
+        <div class="field"><label for="filter-min-height">Minimum height (in)</label><input id="filter-min-height" type="number" min="0" step="1" placeholder="Any"></div>
+        <div class="field"><label for="filter-max-height">Maximum height (in)</label><input id="filter-max-height" type="number" min="0" step="1" placeholder="Any"></div>
+        <div class="field"><label for="filter-palette">Dominant colour</label><select id="filter-palette"><option value="">Any palette</option><option value="blue">Blue</option><option value="green">Green</option><option value="earth">Earth tones</option><option value="neutral">Neutral</option><option value="red">Red</option><option value="yellow">Yellow</option><option value="pink">Pink</option><option value="monochrome">Monochrome</option><option value="multicolour">Multicolour</option><option value="warm">Warm</option><option value="cool">Cool</option></select></div>
+        <label class="check-field"><input id="filter-rent" type="checkbox"> Available for rental</label>
+        <div class="filter-actions"><button class="button secondary" type="reset">Clear filters</button><button class="button primary" type="submit">Apply filters</button></div>
+      </form>
+      <p class="catalogue-note visually-hidden" id="catalogue-note" role="status" aria-live="polite"></p>
+      <div class="art-grid" id="art-grid" aria-live="polite"></div>
+      <p class="empty-state" id="catalogue-empty" hidden>No artwork matches those filters. Try widening your search.</p>
+    </section>
+
+    <section class="page workspace-page" id="workspace-view" hidden aria-labelledby="studio-heading">
+      <div class="workspace-topline">
+        <button type="button" class="back-link" id="back-discover">← Marketplace</button>
+        <div class="workspace-artwork-heading">
+          <div class="workspace-heading-image" id="workspace-heading-image"><img id="workspace-heading-artwork-image" alt="" hidden></div>
+          <div><h1 id="studio-heading">Curatorial Studio</h1><p class="selected-work-title" id="workspace-heading">Select an artwork</p><p id="workspace-artist"></p></div>
+        </div>
+        <a id="workspace-source-link" class="source-listing-link" hidden target="_blank" rel="noopener noreferrer">View source listing</a>
+      </div>
+      <div class="studio-grid">
+        <section class="studio-panel curator-panel" aria-labelledby="curator-heading">
+          <div class="panel-heading"><div><h2 id="curator-heading">Curator &amp; Art 101</h2><p>Explore artists, materials and the work in front of you.</p></div><span class="agent-state" id="agent-state" hidden></span></div>
+          <div class="conversation" id="conversation" aria-live="polite" aria-relevant="additions text">
+            <div class="message assistant-message"><p>Tell me about the space you are filling, the feeling you want, or the kind of artwork you are drawn to.</p></div>
+          </div>
+          <div class="suggestions" aria-label="Suggested questions">
+            <button type="button" class="suggestion" data-prompt="Find quiet landscape artwork for a living room">Quiet landscapes</button>
+            <button type="button" class="suggestion" data-prompt="Explain the difference between oil and acrylic">Oil or acrylic?</button>
+          </div>
+          <form class="composer" id="curator-form">
+            <label class="visually-hidden" for="curator-input">Ask the art curator</label>
+            <textarea id="curator-input" rows="2" placeholder="Ask the art curator…"></textarea>
+            <button type="submit" class="button primary">Send</button>
+          </form>
+          <details class="education-drawer artwork-details" id="artwork-details"><summary>About this artwork</summary><div id="artwork-details-content"></div></details>
+          <details class="education-drawer studio-learning-drawer" id="studio-learning-drawer"><summary>Art 101 learning topics</summary>
+            <div class="guide-links" role="group" aria-label="Art 101 topics">
+              <button type="button" data-studio-guide="mediums">Materials and mediums</button>
+              <button type="button" data-studio-guide="framing">Framing basics</button>
+              <button type="button" data-studio-guide="care">Artwork care</button>
+              <button type="button" data-studio-guide="canadian_art">Canadian art</button>
+              <button type="button" data-studio-guide="rent">Rent-to-own terms</button>
+            </div>
+            <div class="studio-guide-content" id="studio-guide-content" aria-live="polite">Choose a topic to see the relevant guide.</div>
+            <button type="button" class="text-button" id="studio-guides-open">Browse all Art 101 guides</button>
+          </details>
+        </section>
+
+        <section class="studio-panel visualizer-panel" aria-labelledby="visualizer-heading">
+          <div class="panel-heading"><div><h2 id="visualizer-heading">Room visualizer</h2><p id="visualizer-subtitle">Preview the selected artwork in your space.</p></div><label class="compact-select"><span class="visually-hidden">Room preset</span><select id="room-preset"><option value="living">Living room</option><option value="bedroom">Bedroom</option><option value="dining">Dining room</option><option value="office">Office</option></select></label></div>
+          <div class="room-stage" id="room-stage" role="group" aria-label="Room preview">
+            <div class="room-artwork-group" id="room-artwork-group" aria-live="polite"></div>
+            <div class="room-furniture sofa" id="room-furniture" aria-hidden="true"></div>
+          </div>
+          <p class="visualizer-caveat">Illustrative room preview only. It is not a measured installation plan; check the artwork and wall dimensions before purchase or installation.</p>
+
+          <div class="room-layout-controls">
+            <button type="button" class="button secondary small" id="room-add-artwork">Add selected artwork to room</button>
+            <div class="room-size-fields">
+              <div class="field"><label for="room-wall-width">Wall width (ft)</label><input id="room-wall-width" type="number" min="3" max="40" step="0.5" value="12"></div>
+              <div class="field"><label for="room-wall-height">Wall height (ft)</label><input id="room-wall-height" type="number" min="2" max="20" step="0.5" value="8"></div>
+              <button type="button" class="button secondary small" id="room-size-apply">Apply</button>
+            </div>
+            <button type="button" class="button secondary small" id="room-layout-reset">Reset positions</button>
+            <div class="room-arrangement-tools" aria-label="Save room arrangements">
+              <div class="field"><label for="room-layout-name">Arrangement name</label><input id="room-layout-name" maxlength="60" placeholder="e.g. Above the sofa"></div>
+              <button type="button" class="button secondary small" id="room-layout-save">Save arrangement</button>
+
+              <div class="field"><label for="room-layout-saved">Saved arrangements</label><select id="room-layout-saved"><option value="">No saved arrangements</option></select></div>
+              <div class="room-arrangement-actions"><button type="button" class="button secondary small" id="room-layout-load" disabled>Load</button><button type="button" class="text-button danger" id="room-layout-delete" disabled>Delete</button></div>
+            </div>
+            <p class="settings-help" id="room-layout-note" aria-live="polite">Add up to five works. Use the arrows to arrange them.</p>
+          </div>
+          <div class="room-controls">
+            <div class="control-group"><span class="control-label">Wall colour</span><div class="wall-swatches" role="group" aria-label="Wall colour">
+              <button type="button" class="wall-swatch" data-wall="#ded2c3" style="--swatch:#ded2c3" aria-label="Warm neutral" aria-pressed="true"></button>
+              <button type="button" class="wall-swatch" data-wall="#c9d0c8" style="--swatch:#c9d0c8" aria-label="Soft sage" aria-pressed="false"></button>
+              <button type="button" class="wall-swatch" data-wall="#d9c4b9" style="--swatch:#d9c4b9" aria-label="Clay" aria-pressed="false"></button>
+              <button type="button" class="wall-swatch" data-wall="#c5d0d5" style="--swatch:#c5d0d5" aria-label="Blue grey" aria-pressed="false"></button>
+              <button type="button" class="wall-swatch" data-wall="#e8e3da" style="--swatch:#e8e3da" aria-label="Chalk" aria-pressed="false"></button>
+            </div></div>
+            <div class="control-group"><span class="control-label">Scale reference</span><div class="segmented-control" role="group" aria-label="Scale reference"><button type="button" data-scale-ref="sofa" aria-pressed="true">Sofa</button><button type="button" data-scale-ref="console" aria-pressed="false">Console</button><button type="button" data-scale-ref="none" aria-pressed="false">None</button></div></div>
+          </div>
+          <div class="room-dimensions"><span id="room-art-dimensions">No artwork staged</span><span id="room-wall-dimensions">12 × 8 ft wall</span></div>
+        </section>
+
+        <aside class="studio-panel acquisition-panel" aria-labelledby="acquisition-heading">
+          <div class="panel-heading"><div><h2 id="acquisition-heading">Acquisition &amp; framing</h2><p>Compare purchase and rental terms for this artwork.</p></div></div>
+
+          <div class="acquisition-choices" role="group" aria-label="Acquisition option">
+            <button type="button" data-acquisition="rent_3mo" aria-pressed="true"><strong>3-month rental</strong><small>Try it in your space</small></button>
+            <button type="button" data-acquisition="purchase" aria-pressed="false"><strong>Purchase</strong><small>Own the artwork</small></button>
+          </div>
+          <div class="price-breakdown" id="price-breakdown"><div><span>Price</span><strong>Not supplied</strong></div><div><span>Rental equity credit</span><strong>Not supplied</strong></div></div>
+          <div class="acquisition-actions">
+            <button type="button" class="button primary full-width" id="acquisition-add">Save acquisition option</button>
+            <button type="button" class="button secondary full-width" id="collection-add">Save to my collection</button>
+          </div>
+          <details class="framing-request-panel" id="framing-request-panel">
+            <summary>Framing and delivery quote</summary>
+            <div class="framing-request-fields">
+              <div class="field"><label for="framing-moulding">Moulding preference</label><input id="framing-moulding" maxlength="100" placeholder="e.g. slim natural wood"></div>
+              <div class="field"><label for="framing-glazing">Glazing preference</label><select id="framing-glazing"><option value="UV-filtering acrylic">UV-filtering acrylic</option><option value="Standard acrylic">Standard acrylic</option><option value="No preference">No preference — advise me</option></select></div>
+              <div class="field"><label for="framing-city">Delivery city</label><input id="framing-city" maxlength="100" autocomplete="address-level2" placeholder="City"></div>
+              <button type="button" class="button secondary full-width" id="framing-quote-request">Request framing quote</button>
+              <p class="settings-help" id="framing-service-status" role="status"></p>
+            </div>
+            <div class="framing-quote-breakdown" id="framing-quote-breakdown" aria-live="polite">No framing quote has been requested for this artwork.</div>
+          </details>
+          <details class="provider-request-panel" id="provider-request-panel">
+            <summary>Request a hold, rental or consultation</summary>
+            <div class="request-fields">
+              <div class="field"><label for="provider-request-mode">Request type</label><select id="provider-request-mode"><option value="hold_48h">48-hour artwork hold</option><option value="rent_3mo">Start a 3-month rental</option><option value="consultation">Virtual studio consultation</option></select></div>
+              <div class="field"><label for="buyer-name">Name</label><input id="buyer-name" maxlength="120" autocomplete="name"></div>
+              <div class="field"><label for="buyer-delivery-city">Delivery city</label><input id="buyer-delivery-city" maxlength="100" autocomplete="address-level2"></div>
+              <button type="button" class="button secondary full-width" id="provider-request-submit">Review request</button>
+              <p class="settings-help" id="provider-request-status" role="status">The provider must have a request service configured. A request is not complete without a provider receipt.</p>
+            </div>
+          </details>
+          <details class="provider-requests" id="provider-requests" hidden><summary id="provider-requests-summary">Provider request history</summary><div id="provider-requests-list" class="gallery-requests-list"></div></details>
+          <p class="action-feedback" id="acquisition-feedback" role="status"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="page learn-page" id="learn-view" hidden aria-labelledby="learn-heading">
+      <div class="learn-intro"><div><button type="button" class="back-link" id="learn-back-artists">← Artists</button><h1 id="learn-heading">Learn about art.</h1><p>Understand materials, techniques, movements, collecting and display.</p></div>
+        <form id="learn-search-form" class="learn-search"><label class="visually-hidden" for="learn-search-input">Search art topics</label><input id="learn-search-input" type="search" placeholder="Search art history, movements, materials…"><button type="submit" class="button primary">Search</button></form>
+      </div>
+      <div class="learn-layout">
+        <aside class="learn-topic-list" aria-label="Learning topics"><div id="learn-topic-groups"></div></aside>
+        <article class="learn-article-panel" id="learn-article" aria-live="polite"><div class="learn-welcome"><h2>Explore a topic</h2><p>Choose a subject or search the guide library.</p></div></article>
+      </div>
+      <p class="learn-results-status" id="learn-results-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="page collection-page" id="collection-view" hidden aria-labelledby="collection-heading">
+      <div class="section-title"><div><h1 id="collection-heading">My collection</h1></div></div>
+      <div class="art-grid" id="collection-grid"></div>
+      <p class="empty-state" id="collection-empty">Your collection is empty.</p>
+    </section>
+
+
+  </main>
+
+  <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <form method="dialog" class="dialog-shell" id="settings-form">
+      <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button type="button" class="icon-close" data-close-dialog="settings-dialog" aria-label="Close settings">×</button></div>
+      <div class="dialog-content">
+        <section class="settings-section"><h3>AI curator</h3><p class="settings-help">Optional. Connect an AI service to use conversational art recommendations. Discover, Learn, your collection and room preview work without it.</p>
+          <div class="field"><label for="router-provider">AI service</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
+          <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Enter a model name"></div>
+          <div class="field"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" autocomplete="url"></div>
+          <div class="field"><label for="router-key">API key <span class="optional-label">(not required for local Ollama)</span></label><input id="router-key" type="password" autocomplete="new-password" placeholder="Enter API key"></div>
+          <div class="settings-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save AI settings</button></div><p class="settings-status" id="router-status" role="status"></p><button type="button" class="text-button danger" id="router-clear">Clear AI access key</button>
+        </section>
+        <section class="settings-section"><h3>Backup and restore</h3><p class="settings-help">Saved on this device in IndexedDB. Data does not sync across devices.</p><div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div><p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p></section>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="app-dialog" id="review-dialog" aria-labelledby="review-title">
+    <form method="dialog" class="dialog-shell" id="review-form">
+      <div class="dialog-heading"><h2 id="review-title">Review action</h2><button type="button" class="icon-close" data-close-dialog="review-dialog" aria-label="Close review">×</button></div>
+      <div class="dialog-content" id="review-content"></div>
+      <div class="dialog-footer"><button type="button" class="button secondary" id="review-cancel">Cancel</button><button type="button" class="button primary" id="review-approve">Approve and continue</button></div>
+    </form>
+  </dialog>
+
+
+
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/static/js/main.js?v=20261226-curatorial-studio"></script>
+</body>
+</html>
