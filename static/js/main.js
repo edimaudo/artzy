@@ -214,19 +214,38 @@ function setPreferences(preferences = getPreferences()) {
   $$('.text-size button[data-scale]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scale === preferences.scale)));
 }
 
+function renderLandingArtwork() {
+  const target = $('#landing-artwork');
+  const artwork = REFERENCE_ARTWORKS.find((item) => item.id === 'saatchi-canadian-prairie') || REFERENCE_ARTWORKS[0];
+  const imageUrl = sanitizeArtworkImageUrl(artwork?.imageUrl || '');
+  if (!target || !artwork || !imageUrl) return;
+  target.innerHTML = `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artwork.artist)}" loading="eager" referrerpolicy="no-referrer"><figcaption><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML(artwork.artist)} · ${escapeHTML(artwork.medium || '')}</span></figcaption>`;
+}
+
 function setView(view) {
   activeView = view;
+  $('#home-view').hidden = view !== 'home';
   $('#artists-view').hidden = view !== 'artists';
   $('#discover-view').hidden = view !== 'discover';
   $('#workspace-view').hidden = view !== 'workspace';
   $('#collection-view').hidden = view !== 'collection';
   $('#learn-view').hidden = view !== 'learn';
-  const navView = view === 'workspace' ? 'discover' : view === 'learn' ? 'artists' : view;
+  const navView = view === 'workspace' ? 'discover' : view;
   $$('.nav-link').forEach((button) => button.classList.toggle('is-active', button.dataset.view === navView));
-  if (view === 'artists') renderArtists();
+  if (view === 'artists') renderArtists($('#artist-search-input')?.value || '');
   if (view === 'collection') renderCollection();
   if (view === 'learn') renderLearnPage();
   window.scrollTo({ top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+function isArtworkFavourite(id) {
+  return getCollection().some((item) => (typeof item === 'string' ? item : item?.id) === id);
+}
+
+function favouriteButtonHtml(artwork, context = 'card') {
+  const saved = isArtworkFavourite(artwork.id);
+  const label = saved ? 'Remove from my collection' : 'Save to my collection';
+  return `<button type="button" class="favourite-toggle${context === 'card' ? ' favourite-toggle-card' : ''}" data-favourite="${escapeHTML(artwork.id)}" aria-pressed="${saved ? 'true' : 'false'}" aria-label="${label}: ${escapeHTML(artwork.title || 'artwork')}" title="${label}">${saved ? '♥' : '♡'}${context === 'studio' ? `<span>${saved ? 'Saved to collection' : 'Save to collection'}</span>` : ''}</button>`;
 }
 
 function getCardHtml(artwork, actionLabel = 'Explore this artwork') {
@@ -235,54 +254,51 @@ function getCardHtml(artwork, actionLabel = 'Explore this artwork') {
   const dims = dimensionsLabel(artwork);
   const year = Number.isInteger(artwork.yearCreated) ? String(artwork.yearCreated) : '';
   const metadata = [artwork.medium, year, dims].filter(Boolean).join(' · ');
-  const note = artwork.artworkNote || 'Open the original listing for the artist’s description and full artwork details.';
-  const sourceLabel = artwork.source || 'Original listing';
-  const source = artwork.sourceUrl ? `<a class="card-source-link" href="${escapeHTML(artwork.sourceUrl)}" target="_blank" rel="noopener noreferrer">View original listing at ${escapeHTML(sourceLabel)} ↗</a>` : '';
-  const checkedDate = typeof artwork.priceCheckedAt === 'string' ? new Date(`${artwork.priceCheckedAt}T12:00:00Z`).toLocaleDateString('en-CA',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '';
   const price = Number.isFinite(artwork.priceCAD)
-    ? `<span class="card-price">CA$${artwork.priceCAD.toLocaleString('en-CA')} <small>· source price checked ${escapeHTML(checkedDate || 'date not supplied')}</small></span>`
-    : '<span class="card-price">View current price at source</span>';
+    ? `<span class="card-price">CA$${artwork.priceCAD.toLocaleString('en-CA')}</span>`
+    : '<span class="card-price">Price on listing</span>';
   return `<article class="art-card">
     <button type="button" class="art-card-main" data-artwork="${escapeHTML(artwork.id)}" aria-label="${escapeHTML(actionLabel)}: ${escapeHTML(artwork.title)} by ${escapeHTML(artist)}">
-      <span class="art-image ${imageUrl ? 'has-image' : 'image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" referrerpolicy="no-referrer"><span class="art-image-caption"><strong>${escapeHTML(artwork.medium || 'Original artwork')}</strong><span>${escapeHTML([year, dims].filter(Boolean).join(' · ') || 'Original listing')}</span></span>` : ''}</span>
-      <span class="art-card-copy">
-        <strong class="art-title">${escapeHTML(artwork.title)}</strong>
-        <span class="art-artist">${escapeHTML(artist)}</span>
-        <span class="card-meta">${escapeHTML(metadata)}</span>
-        <span class="artwork-reading"><b>What to notice</b> ${escapeHTML(note)}</span>
-        <span class="art-card-bottom">${price}<span class="card-open-label">Explore artwork →</span></span>
-      </span>
+      <span class="art-image ${imageUrl ? 'has-image' : 'image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
+      <span class="art-card-copy"><strong class="art-title">${escapeHTML(artwork.title)}</strong><span class="art-artist">${escapeHTML(artist)}</span>${metadata ? `<span class="card-meta">${escapeHTML(metadata)}</span>` : ''}<span class="art-card-bottom">${price}<span class="card-open-label">Explore artwork →</span></span></span>
     </button>
-    ${source}
+    ${favouriteButtonHtml(artwork)}
   </article>`;
 }
 
-function renderArtists() {
+function renderArtists(query = '') {
   const grid = $('#artist-grid');
   if (!grid) return;
-  grid.innerHTML = ARTIST_PROFILES.map((artist) => {
+  const needle = String(query || '').trim().toLocaleLowerCase();
+  const terms = needle.split(/\s+/).filter(Boolean);
+  const results = ARTIST_PROFILES.filter((artist) => {
+    if (!terms.length) return true;
+    const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
+    const haystack = [artist.name, artist.location, artist.practice, artist.introduction, artist.learning, artist.lookFor,
+      artwork?.title, artwork?.medium, artwork?.movement, artwork?.technique].filter(Boolean).join(' ').toLocaleLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
+  grid.innerHTML = results.map((artist) => {
     const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
     const imageUrl = sanitizeArtworkImageUrl(artwork?.imageUrl || '');
-    const image = imageUrl
-      ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" referrerpolicy="no-referrer">`
-      : '';
-    const listingUrl = artwork?.sourceUrl || artist.profileUrl;
-    const artworkCaption = artwork
-      ? `<span class="artist-image-label"><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML([artwork.medium, artwork.yearCreated].filter(Boolean).join(' · '))}</span></span>`
-      : `<span class="artist-image-label"><strong>Featured artwork</strong><span>Listing details unavailable</span></span>`;
+    const image = imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" referrerpolicy="no-referrer">` : '';
+    const caption = artwork ? `<span class="artist-image-label"><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML([artwork.medium, artwork.yearCreated].filter(Boolean).join(' · '))}</span></span>` : '';
+    const introduction = artist.introduction || 'A background statement has not been supplied for this artist.';
+    const materials = artist.learning || 'Material and process details have not been supplied for this artist.';
     return `<article class="artist-card">
-      <a class="artist-feature-image${imageUrl ? ' has-image' : ' image-unavailable'}" href="${escapeHTML(listingUrl)}" target="_blank" rel="noopener noreferrer" aria-label="View ${escapeHTML(artwork?.title || 'featured artwork')} by ${escapeHTML(artist.name)} at the original listing">${image}${artworkCaption}</a>
+      <div class="artist-feature-image${imageUrl ? ' has-image' : ' image-unavailable'}">${image}${caption}</div>
       <div class="artist-card-body">
-        <p class="artist-location">${escapeHTML(artist.location)}</p>
+        <p class="artist-location">${escapeHTML(artist.location || 'Location not supplied')}</p>
         <h2>${escapeHTML(artist.name)}</h2>
-        <p class="artist-practice">${escapeHTML(artist.practice)}</p>
-        <p>${escapeHTML(artist.introduction)}</p>
-        <div class="artist-learning"><h3>What to notice</h3><p>${escapeHTML(artist.lookFor)}</p></div>
-        <details class="artist-learning-more"><summary>Learn about the materials and approach</summary><p>${escapeHTML(artist.learning)}</p></details>
-        <div class="artist-card-actions"><a href="${escapeHTML(artist.profileUrl)}" target="_blank" rel="noopener noreferrer">Artist profile ↗</a><button type="button" class="button secondary small" data-artist-marketplace="${escapeHTML(artist.name)}">Explore artwork</button></div>
+        <p class="artist-practice">${escapeHTML(artist.practice || 'Practice details not supplied')}</p>
+        <section class="artist-info-block"><h3>Background and practice</h3><p class="artist-introduction">${escapeHTML(introduction)}</p></section>
+        <section class="artist-info-block artist-materials-block"><h3>Materials and approach</h3><p>${escapeHTML(materials)}</p></section>
+        <div class="artist-card-actions"><a href="${escapeHTML(artist.profileUrl)}" target="_blank" rel="noopener noreferrer">Artist profile ↗</a><button type="button" class="button secondary small" data-artist-marketplace="${escapeHTML(artist.name)}">Explore artworks</button></div>
       </div>
     </article>`;
   }).join('');
+  $('#artist-empty').hidden = results.length > 0;
+  $('#artist-search-status').textContent = needle ? `${results.length} artist${results.length === 1 ? '' : 's'} found` : '';
 }
 
 async function loadCatalogue(filters = currentFilters) {
@@ -356,6 +372,8 @@ function selectArtwork(id) {
   const artwork = findArtwork(id);
   if (!artwork) { showToast('That artwork is no longer available in this selection.'); return; }
   currentArtwork = artwork;
+  chatHistory = [];
+  $('#conversation').innerHTML = '<div class="message assistant-message"><p>Ask about the artist, the materials, the composition or the ideas behind this work.</p></div>';
   acquisitionMode = hasConfirmedRentalOffer(artwork) ? 'rent_3mo' : 'purchase';
   $('#workspace-heading').textContent = artwork.title || 'Artwork';
   $('#workspace-artist').textContent = [artwork.artist, artwork.medium, dimensionsLabel(artwork)].filter(Boolean).join(' · ');
@@ -369,7 +387,8 @@ function selectArtwork(id) {
     sourceLink.removeAttribute('href');
   }
   renderArtworkDetails(artwork);
-  $('#collection-add').textContent = getCollection().some((item) => (typeof item === 'string' ? item : item.id) === artwork.id) ? 'Saved to my collection' : 'Save to my collection';
+  renderCuratorArtworkContext(artwork);
+  updateStudioFavourite(artwork);
   const imageUrl = sanitizeArtworkImageUrl(artwork.imageUrl);
   const imageFrame = $('#workspace-heading-image');
   const image = $('#workspace-heading-artwork-image');
@@ -389,6 +408,7 @@ function selectArtwork(id) {
   renderFramingQuoteForArtwork(artwork);
   updateAcquisitionButton();
   updateFramingServiceAvailability();
+  setStudioTab('artwork');
   setView('workspace');
   updateAgentState();
 }
@@ -434,15 +454,47 @@ function displayCatalogueValue(value) {
 
 function renderArtworkDetails(artwork) {
   const fields = [
-    ['Artist', artwork.artist], ['Medium', artwork.medium], ['Dimensions', dimensionsLabel(artwork)], ['Year', artwork.yearCreated],
-    ['Artist location', artwork.city], ['Artist background', artwork.artistBackground || artwork.artist_background],
-    ['Movement', artwork.movement], ['Technique', artwork.technique], ['Provenance', artwork.provenance],
-    ['Availability', artwork.availability], ['Catalogue source', artwork.providerName || artwork.source]
+    ['Medium', artwork.medium], ['Dimensions', dimensionsLabel(artwork)], ['Year', artwork.yearCreated],
+    ['Artist location', artwork.city], ['Technique', artwork.technique], ['Movement', artwork.movement],
+    ['Availability', artwork.availability], ['Gallery or source', artwork.providerName || artwork.source]
   ].map(([label,value]) => [label,displayCatalogueValue(value)]).filter(([,value]) => value);
-  const reading = artwork.artworkNote ? `<section class="artwork-visual-reading"><h3>How to look at this work</h3><p>${escapeHTML(artwork.artworkNote)}</p></section>` : '';
-  const artistLink = artwork.artistProfileUrl ? `<p><a href="${escapeHTML(artwork.artistProfileUrl)}" target="_blank" rel="noopener noreferrer">Learn about ${escapeHTML(artwork.artist || 'the artist')} ↗</a></p>` : '';
-  const sourceLink = artwork.sourceUrl ? `<p class="artwork-source-credit">Artwork image and listing: <a href="${escapeHTML(artwork.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(artwork.providerName || artwork.source || 'original source')} ↗</a></p>` : '';
-  $('#artwork-details-content').innerHTML = `${reading}${fields.length ? `<dl class="artwork-facts">${fields.map(([label,value]) => `<div><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>` : '<p>Catalogue details have not been supplied for this artwork.</p>'}${artistLink}${sourceLink}`;
+  const sourceLink = artwork.sourceUrl && /^https:\/\//i.test(artwork.sourceUrl)
+    ? `<p class="artwork-source-credit">Listing details supplied by <a href="${escapeHTML(artwork.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(artwork.providerName || artwork.source || 'the original source')} ↗</a></p>` : '';
+  $('#artwork-details-content').innerHTML = `${fields.length ? `<dl class="artwork-facts">${fields.map(([label,value]) => `<div><dt>${escapeHTML(label)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>` : '<p>Additional catalogue details have not been supplied for this artwork.</p>'}${sourceLink}`;
+}
+
+function renderCuratorArtworkContext(artwork) {
+  const artist = ARTIST_PROFILES.find((item) => item.name.toLocaleLowerCase() === String(artwork.artist || '').toLocaleLowerCase());
+  const sections = [];
+  const artworkReading = artist?.lookFor || artwork.artworkNote;
+  const artistContext = artist?.introduction || artwork.artistBackground;
+  const materialContext = artist?.learning || artwork.technique;
+  if (artworkReading) sections.push(`<section><h3>Reading this work</h3><p>${escapeHTML(artworkReading)}</p></section>`);
+  if (artistContext) sections.push(`<section><h3>Artist and practice</h3><p>${escapeHTML(artistContext)}</p></section>`);
+  if (materialContext) sections.push(`<section><h3>Materials and process</h3><p>${escapeHTML(materialContext)}</p></section>`);
+  if (artwork.movement) sections.push(`<section><h3>Artistic context</h3><p>${escapeHTML(artwork.movement)}</p></section>`);
+  $('#curator-artwork-reading').innerHTML = sections.length ? sections.join('') : '<p>Artist commentary and interpretive notes have not been supplied for this work. The curator can still discuss the listed medium, dimensions and visible composition.</p>';
+}
+
+function setStudioTab(tab) {
+  const isArtwork = tab !== 'room';
+  $('#artwork-tab').hidden = !isArtwork;
+  $('#room-tab').hidden = isArtwork;
+  $('#artwork-tab-button').setAttribute('aria-selected', String(isArtwork));
+  $('#room-tab-button').setAttribute('aria-selected', String(!isArtwork));
+  $('#artwork-tab-button').tabIndex = isArtwork ? 0 : -1;
+  $('#room-tab-button').tabIndex = isArtwork ? -1 : 0;
+}
+
+function updateStudioFavourite(artwork = currentArtwork) {
+  if (!artwork) return;
+  const button = $('#studio-favourite');
+  if (!button) return;
+  const saved = isArtworkFavourite(artwork.id);
+  button.dataset.favourite = artwork.id;
+  button.setAttribute('aria-pressed', String(saved));
+  button.setAttribute('aria-label', `${saved ? 'Remove from' : 'Save to'} my collection: ${artwork.title || 'artwork'}`);
+  button.innerHTML = `${saved ? '♥' : '♡'} <span>${saved ? 'Saved to collection' : 'Save to collection'}</span>`;
 }
 
 
@@ -646,7 +698,7 @@ function appendMessage(role, text, resultCards = []) {
 
 function appendSearchCards(artworks) {
   if (!Array.isArray(artworks) || !artworks.length) return;
-  appendMessage('assistant', 'Catalogue results. Select a work to open its curatorial studio.', artworks);
+  appendMessage('assistant', 'Catalogue results. Select a work to open it in Art Studio.', artworks);
 }
 
 function updateAgentState() {
@@ -722,22 +774,28 @@ async function runSiteAction(name, args) {
 function renderCollection() {
   const collection = getCollection();
   const unique = collection.map((item) => typeof item === 'string' ? findArtwork(item) : item).filter(Boolean);
-  $('#collection-grid').innerHTML = unique.map((artwork) => `<div class="collection-entry">${getCardHtml(artwork)}<button type="button" class="collection-remove text-button danger" data-remove-collection="${escapeHTML(artwork.id)}">Remove from my collection</button></div>`).join('');
+  $('#collection-grid').innerHTML = unique.map((artwork) => getCardHtml(artwork)).join('');
   $('#collection-empty').hidden = unique.length > 0;
-  if (currentArtwork) $('#collection-add').textContent = unique.some((item) => item.id === currentArtwork.id) ? 'Saved to my collection' : 'Save to my collection';
+  if (currentArtwork) updateStudioFavourite(currentArtwork);
 }
 
-function addToCollection(artwork) {
+function toggleFavourite(id) {
+  const artwork = findArtwork(id);
+  if (!artwork) return;
   const collection = getCollection();
-  if (collection.some((item) => (typeof item === 'string' ? item : item.id) === artwork.id)) {
-    showToast('Already saved to your collection.');
-    return;
+  const index = collection.findIndex((item) => (typeof item === 'string' ? item : item?.id) === id);
+  if (index >= 0) {
+    collection.splice(index, 1);
+    saveCollection(collection);
+    showToast('Removed from your collection.');
+  } else {
+    collection.push({ id:artwork.id, ...artworkSnapshot(artwork) });
+    saveCollection(collection);
+    showToast('Saved to your collection.');
   }
-  collection.push({ id:artwork.id, ...artworkSnapshot(artwork) });
-  saveCollection(collection);
-  renderCollection();
-  $('#collection-add').textContent = 'Saved to my collection';
-  showToast('Saved to your collection.');
+  renderCatalogue(currentCatalogue, false);
+  if (activeView === 'collection') renderCollection();
+  if (currentArtwork?.id === id) updateStudioFavourite(currentArtwork);
 }
 
 function getAcquisitionItem(artworkId) {
@@ -926,17 +984,21 @@ let activeLearnQuery = '';
 
 function getLearnTopics(query = '') {
   const needle = query.trim().toLocaleLowerCase();
-  return GUIDE_GROUPS.flatMap((group) => group.topics.map((topic) => {
-    const guide = getGuide(topic.id);
-    return { ...topic, group:group.title, guide };
-  })).filter((item) => {
-    if (!item.guide) return false;
-    if (!needle) return true;
-    const searchable = [item.label,item.group,item.guide.title,item.guide.summary,item.guide.source,
-      ...(item.guide.sections || []).flatMap((section) => [section.heading,section.text]),
-      ...(item.guide.sources || []).flatMap((source) => [source.title,source.publisher])].join(' ').toLocaleLowerCase();
-    return searchable.includes(needle);
-  });
+  const terms = needle.split(/\s+/).filter(Boolean);
+  return GUIDE_GROUPS.flatMap((group) => group.topics.map((topic) => ({ ...topic, group:group.title, guide:getGuide(topic.id) })))
+    .map((item) => {
+      if (!item.guide || !terms.length) return { ...item, score:0 };
+      const title = [item.label,item.guide.title].join(' ').toLocaleLowerCase();
+      const headings = (item.guide.sections || []).map((section) => section.heading).join(' ').toLocaleLowerCase();
+      const body = [item.group,item.guide.summary,item.guide.source,...(item.guide.sections || []).map((section) => section.text),...(item.guide.sources || []).flatMap((source) => [source.title,source.publisher])].join(' ').toLocaleLowerCase();
+      const searchable = `${title} ${headings} ${body}`;
+      if (!terms.every((term) => searchable.includes(term))) return { ...item, score:0, matches:false };
+      let score = title.includes(needle) ? 16 : 0;
+      if (headings.includes(needle)) score += 10;
+      terms.forEach((term) => { if (title.includes(term)) score += 5; if (headings.includes(term)) score += 3; if (body.includes(term)) score += 1; });
+      return { ...item, score, matches:true };
+    }).filter((item) => item.guide && (!terms.length || item.matches))
+    .sort((a,b) => b.score - a.score || a.label.localeCompare(b.label));
 }
 
 function renderLearnArticle(topicId) {
@@ -952,17 +1014,17 @@ function renderLearnArticle(topicId) {
   $('#learn-article').innerHTML = `<div class="guide-article"><h2>${escapeHTML(guide.title)}</h2><p class="guide-intro">${escapeHTML(guide.summary)}</p>${sections}${guide.note ? `<p class="settings-help guide-disclaimer">${escapeHTML(guide.note)}</p>` : ''}${sources ? `<section class="guide-sources"><h3>Sources and further reading</h3><ul>${sources}</ul></section>` : ''}</div>`;
 }
 
-function renderLearnPage(query = activeLearnQuery) {
+function renderLearnPage(query = activeLearnQuery, preferFirst = false) {
   activeLearnQuery = query;
   const results = getLearnTopics(query);
   const groups = GUIDE_GROUPS.map((group) => {
     const topics = results.filter((item) => item.group === group.title);
     if (!topics.length) return '';
-    return `<section class="learn-topic-group"><h2>${escapeHTML(group.title)}</h2><div class="learn-topic-buttons">${topics.map((topic) =>
-      `<button type="button" data-learn-guide="${escapeHTML(topic.id)}" aria-pressed="${topic.id === activeLearnTopic ? 'true' : 'false'}"><strong>${escapeHTML(topic.label)}</strong><span>${escapeHTML(topic.guide.summary)}</span></button>`).join('')}</div></section>`;
+    return `<section class="learn-topic-group"><h2>${escapeHTML(group.title)}</h2><div class="learn-topic-buttons">${topics.map((topic) => `<button type="button" data-learn-guide="${escapeHTML(topic.id)}" aria-pressed="${topic.id === activeLearnTopic ? 'true' : 'false'}"><strong>${escapeHTML(topic.label)}</strong><span>${escapeHTML(topic.guide.summary)}</span></button>`).join('')}</div></section>`;
   }).join('');
-  $('#learn-topic-groups').innerHTML = groups || '<p class="learn-no-results">No topics match that search. Try another term.</p>';
-  $('#learn-results-status').textContent = query ? `${results.length} matching topic${results.length === 1 ? '' : 's'}` : `${results.length} topics`;
+  $('#learn-topic-groups').innerHTML = groups || '<p class="learn-no-results">No guides match that search. Try another term or browse a section.</p>';
+  $('#learn-results-status').textContent = query ? `Relevant guides for “${query}”. Select a guide to read it.` : '';
+  if (preferFirst && results.length) activeLearnTopic = results[0].id;
   if (results.some((item) => item.id === activeLearnTopic)) renderLearnArticle(activeLearnTopic);
   else if (results.length) { activeLearnTopic = results[0].id; renderLearnArticle(activeLearnTopic); }
   else renderLearnArticle('');
@@ -1137,10 +1199,12 @@ function storeFramingQuoteInAcquisition(result, artwork) {
 
 
 
-// Navigation and catalogue search.
-$$('.nav-link').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-$('#artist-guide-open').addEventListener('click', () => setView('learn'));
-$('#learn-back-artists').addEventListener('click', () => setView('artists'));
+// Main navigation and destination shortcuts.
+$$('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
+$('[data-home-link]').addEventListener('click', (event) => { event.preventDefault(); setView('home'); });
+$('#collection-browse').addEventListener('click', () => setView('discover'));
+$('#artist-search-form').addEventListener('submit', (event) => { event.preventDefault(); renderArtists($('#artist-search-input').value); });
+$('#artist-search-input').addEventListener('input', (event) => renderArtists(event.target.value));
 $('#artist-grid').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-artist-marketplace]');
   if (!button) return;
@@ -1157,11 +1221,11 @@ $('#filters-toggle').addEventListener('click', () => {
 });
 $('#filters-panel').addEventListener('submit', async (event) => { event.preventDefault(); currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); });
 $('#filters-panel').addEventListener('reset', () => setTimeout(async () => { currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); }, 0));
-$('#art-grid').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
+$('#art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
 $('#conversation').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
 document.addEventListener('error', (event) => {
   const image = event.target;
-  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, #selected-art-image, .room-artwork img')) return;
+  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, .landing-image img, #workspace-heading-artwork-image, #selected-art-image, .room-artwork img')) return;
   const frame = image.parentElement;
   image.hidden = true;
   image.removeAttribute('src');
@@ -1171,11 +1235,8 @@ document.addEventListener('error', (event) => {
   }
 }, true);
 $('#collection-grid').addEventListener('click', (event) => {
-  const remove = event.target.closest('[data-remove-collection]');
-  if (remove) {
-    saveCollection(getCollection().filter((item) => (typeof item === 'string' ? item : item.id) !== remove.dataset.removeCollection));
-    renderCollection(); showToast('Removed from your collection.'); return;
-  }
+  const favourite = event.target.closest('[data-favourite]');
+  if (favourite) { toggleFavourite(favourite.dataset.favourite); return; }
   const card = event.target.closest('[data-artwork]');
   if (card) selectArtwork(card.dataset.artwork);
 });
@@ -1242,7 +1303,19 @@ $$('[data-acquisition]').forEach((button) => button.addEventListener('click', ()
 }));
 
 // Registered site actions.
-$('#collection-add').addEventListener('click', () => currentArtwork && addToCollection(currentArtwork));
+$('#studio-favourite').addEventListener('click', (event) => { const button = event.target.closest('[data-favourite]'); if (button) toggleFavourite(button.dataset.favourite); });
+$$('[data-studio-tab]').forEach((button) => {
+  button.addEventListener('click', () => setStudioTab(button.dataset.studioTab));
+  button.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const tabs = $$('[data-studio-tab]');
+    const current = tabs.indexOf(button);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+    setStudioTab(tabs[next].dataset.studioTab);
+  });
+}); 
 $('#acquisition-add').addEventListener('click', () => {
   if (!currentArtwork) return;
   runSiteAction('add_to_proposal_or_cart',{artwork_id:currentArtwork.id,mode:acquisitionMode});
@@ -1270,11 +1343,6 @@ $('#provider-request-mode').addEventListener('change',(event) => {
     ? 'Rental is not available for this listing based on the supplied source terms.'
     : 'The request will be sent only after you review and confirm it.';
 });
-$('#studio-guides-open').addEventListener('click',() => setView('learn'));
-$('#studio-learning-drawer').addEventListener('click',(event) => {
-  const button = event.target.closest('[data-studio-guide]');
-  if (button) renderStudioGuide(button.dataset.studioGuide);
-});
 $('#provider-requests-list').addEventListener('click',(event) => {
   const refresh = event.target.closest('[data-refresh-gallery-request]');
   if (refresh) { updateGalleryRequest(refresh.dataset.refreshGalleryRequest,'refresh',refresh); return; }
@@ -1287,13 +1355,14 @@ $('#provider-requests-list').addEventListener('click',(event) => {
   }
 });
 
-// Curator and Art Collecting 101.
+// Curator conversations and the independent learning library.
 $('#curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#curator-input').value); });
 $$('[data-prompt]').forEach((button) => button.addEventListener('click', () => sendCuratorMessage(button.dataset.prompt)));
 $('#learn-search-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  renderLearnPage($('#learn-search-input').value.trim());
+  renderLearnPage($('#learn-search-input').value.trim(), true);
 });
+$('#learn-search-input').addEventListener('input', (event) => renderLearnPage(event.target.value.trim(), true));
 $('#learn-topic-groups').addEventListener('click', (event) => {
   const button = event.target.closest('[data-learn-guide]');
   if (!button) return;
@@ -1344,11 +1413,12 @@ if (!initialStorageStatus.persistent) {
 setPreferences();
 applyRoomState(getRoomState());
 renderArtists();
+renderLandingArtwork();
 renderCatalogue(currentCatalogue, false);
 renderCollection();
 updateFramingServiceAvailability();
 renderGalleryRequests();
-setView('artists');
+setView('home');
 updateAgentState();
 renderLearnPage();
 

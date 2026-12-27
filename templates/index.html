@@ -9,14 +9,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261226-curatorial-studio">
+  <link rel="stylesheet" href="/static/styles.css?v=20261227-art-studio-v3">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="#artists" aria-label="artzy home">artzy</a>
+    <a class="brand" href="#home" data-home-link aria-label="artzy home">artzy</a>
     <nav class="primary-nav" aria-label="Main navigation">
-      <button type="button" class="nav-link is-active" data-view="artists">Artists</button>
+      <button type="button" class="nav-link" data-view="home">Home</button>
+      <button type="button" class="nav-link" data-view="artists">Artists</button>
+      <button type="button" class="nav-link" data-view="learn">Learn about art</button>
       <button type="button" class="nav-link" data-view="discover">Marketplace</button>
       <button type="button" class="nav-link" data-view="collection">My collection</button>
     </nav>
@@ -35,26 +37,49 @@
   </header>
 
   <main id="main">
-    <section class="page artists-page" id="artists-view" aria-labelledby="artists-heading">
-      <div class="artists-intro">
-        <div><h1 id="artists-heading">Meet the artists.</h1><p>Meet artists working in Canada. Learn about their background, influences, materials and approach to making.</p></div>
-        <button type="button" class="button secondary" id="artist-guide-open">Learn about art and materials</button>
+    <section class="page landing-page" id="home-view" aria-labelledby="home-heading">
+      <div class="landing-hero">
+        <div class="landing-copy">
+          <h1 id="home-heading">Make room for art.</h1>
+          <p>Discover artists working across Canada, explore original artworks and find the right place for a piece in your home.</p>
+          <div class="landing-actions">
+            <button type="button" class="button primary" data-view="artists">Discover artists</button>
+            <button type="button" class="button secondary" data-view="discover">Explore the marketplace</button>
+          </div>
+        </div>
+        <figure class="landing-image" id="landing-artwork"></figure>
       </div>
-      <div class="artist-directory-heading"><div><h2>Artists and their practice</h2><p>Start with the artist. Explore how they work, what inspires them and what to notice in a featured piece.</p></div></div>
+      <div class="landing-pathways" aria-label="Explore artzy">
+        <button type="button" class="landing-pathway" data-view="artists"><strong>Artists</strong><small>Learn about artists, their backgrounds and how they work.</small><b>Explore artists →</b></button>
+        <button type="button" class="landing-pathway" data-view="learn"><strong>Learn about art</strong><small>Explore art history, materials, techniques and collecting.</small><b>Start learning →</b></button>
+        <button type="button" class="landing-pathway" data-view="discover"><strong>Marketplace</strong><small>Discover individual artworks and learn about each piece.</small><b>Browse artwork →</b></button>
+      </div>
+    </section>
+
+    <section class="page artists-page" id="artists-view" hidden aria-labelledby="artists-heading">
+      <div class="artists-intro">
+        <div><h1 id="artists-heading">Artists</h1><p>Discover artists working across Canada and learn about their background, influences and practice.</p></div>
+      </div>
+      <form class="artist-search" id="artist-search-form" role="search">
+        <label class="visually-hidden" for="artist-search-input">Search artists by name, location, medium or practice</label>
+        <input id="artist-search-input" type="search" placeholder="Search artists, locations, materials or practice" autocomplete="off">
+        <button class="button primary" type="submit">Search</button>
+      </form>
+      <p class="artist-search-status" id="artist-search-status" role="status" aria-live="polite"></p>
       <div class="artist-grid" id="artist-grid"></div>
+      <p class="empty-state" id="artist-empty" hidden>No artists match that search. Try another name, place or medium.</p>
     </section>
 
     <section class="page discover-page" id="discover-view" hidden aria-labelledby="discover-heading">
       <div class="discover-intro">
-        <div><h1 id="discover-heading">Explore original artwork.</h1><p class="intro-copy">Study each work’s composition, colour, texture and scale. Read the artist’s description, compare details and preview the work in your space.</p></div>
-        <form class="search-form" id="search-form">
-          <label class="visually-hidden" for="search-input">Search by artist, title or medium</label>
-          <input id="search-input" name="q" type="search" placeholder="Search by artist, title or medium">
-          <button class="button primary" type="submit">Search</button>
-        </form>
+        <div><h1 id="discover-heading">Marketplace</h1><p class="intro-copy">Explore individual artworks, compare their materials and scale, and open a work to learn more about it.</p></div>
       </div>
+      <form class="search-form marketplace-search" id="search-form" role="search">
+        <label class="visually-hidden" for="search-input">Search artwork by artist, title or medium</label>
+        <input id="search-input" name="q" type="search" placeholder="Search artwork by artist, title or medium">
+        <button class="button primary" type="submit">Search</button>
+      </form>
       <div class="filter-bar">
-        <span class="marketplace-guidance">Original artworks · Source-linked listings · Visual notes</span>
         <button type="button" class="filter-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filters</button>
       </div>
       <form class="filters-panel" id="filters-panel" hidden>
@@ -77,43 +102,44 @@
     </section>
 
     <section class="page workspace-page" id="workspace-view" hidden aria-labelledby="studio-heading">
-      <div class="workspace-topline">
-        <button type="button" class="back-link" id="back-discover">← Marketplace</button>
-        <div class="workspace-artwork-heading">
-          <div class="workspace-heading-image" id="workspace-heading-image"><img id="workspace-heading-artwork-image" alt="" hidden></div>
-          <div><h1 id="studio-heading">Curatorial Studio</h1><p class="selected-work-title" id="workspace-heading">Select an artwork</p><p id="workspace-artist"></p></div>
+      <div class="studio-back-row"><button type="button" class="back-link" id="back-discover">← Back to Marketplace</button></div>
+      <header class="workspace-topline">
+        <div class="workspace-title-block"><h1 id="studio-heading">Art Studio</h1><h2 class="selected-work-title" id="workspace-heading">Select an artwork</h2><p id="workspace-artist"></p></div>
+        <div class="workspace-header-actions">
+          <button type="button" class="favourite-toggle favourite-toggle-large" id="studio-favourite" aria-pressed="false" aria-label="Save artwork to my collection">♡ <span>Save to collection</span></button>
+          <a id="workspace-source-link" class="source-listing-link" hidden target="_blank" rel="noopener noreferrer">Original listing</a>
         </div>
-        <a id="workspace-source-link" class="source-listing-link" hidden target="_blank" rel="noopener noreferrer">View source listing</a>
+      </header>
+      <div class="studio-tabs" role="tablist" aria-label="Art Studio sections">
+        <button type="button" role="tab" id="artwork-tab-button" data-studio-tab="artwork" aria-selected="true" tabindex="0" aria-controls="artwork-tab">Artwork</button>
+        <button type="button" role="tab" id="room-tab-button" data-studio-tab="room" aria-selected="false" tabindex="-1" aria-controls="room-tab">Room visualizer</button>
       </div>
-      <div class="studio-grid">
-        <section class="studio-panel curator-panel" aria-labelledby="curator-heading">
-          <div class="panel-heading"><div><h2 id="curator-heading">Curator &amp; Art 101</h2><p>Explore artists, materials and the work in front of you.</p></div><span class="agent-state" id="agent-state" hidden></span></div>
-          <div class="conversation" id="conversation" aria-live="polite" aria-relevant="additions text">
-            <div class="message assistant-message"><p>Tell me about the space you are filling, the feeling you want, or the kind of artwork you are drawn to.</p></div>
-          </div>
-          <div class="suggestions" aria-label="Suggested questions">
-            <button type="button" class="suggestion" data-prompt="Find quiet landscape artwork for a living room">Quiet landscapes</button>
-            <button type="button" class="suggestion" data-prompt="Explain the difference between oil and acrylic">Oil or acrylic?</button>
-          </div>
-          <form class="composer" id="curator-form">
-            <label class="visually-hidden" for="curator-input">Ask the art curator</label>
-            <textarea id="curator-input" rows="2" placeholder="Ask the art curator…"></textarea>
-            <button type="submit" class="button primary">Send</button>
-          </form>
-          <details class="education-drawer artwork-details" id="artwork-details"><summary>About this artwork</summary><div id="artwork-details-content"></div></details>
-          <details class="education-drawer studio-learning-drawer" id="studio-learning-drawer"><summary>Art 101 learning topics</summary>
-            <div class="guide-links" role="group" aria-label="Art 101 topics">
-              <button type="button" data-studio-guide="mediums">Materials and mediums</button>
-              <button type="button" data-studio-guide="framing">Framing basics</button>
-              <button type="button" data-studio-guide="care">Artwork care</button>
-              <button type="button" data-studio-guide="canadian_art">Canadian art</button>
-              <button type="button" data-studio-guide="rent">Rent-to-own terms</button>
+      <section class="studio-tab-panel" id="artwork-tab" role="tabpanel" aria-labelledby="artwork-tab-button">
+        <div class="artwork-detail-layout">
+          <section class="studio-panel artwork-overview-panel" aria-labelledby="artwork-overview-heading">
+            <div class="workspace-heading-image" id="workspace-heading-image"><img id="workspace-heading-artwork-image" alt="" hidden></div>
+            <div class="artwork-overview-copy"><h2 id="artwork-overview-heading">Artwork details</h2><div id="artwork-details-content"></div></div>
+          </section>
+          <section class="studio-panel curator-panel" aria-labelledby="curator-heading">
+            <div class="panel-heading"><div><h2 id="curator-heading">Curator’s perspective</h2></div><span class="agent-state" id="agent-state" hidden></span></div>
+            <div class="curator-artwork-reading" id="curator-artwork-reading" aria-live="polite"><p>Select an artwork to see its context and a closer reading.</p></div>
+            <div class="conversation" id="conversation" aria-live="polite" aria-relevant="additions text">
+              <div class="message assistant-message"><p>Ask about the artist, the materials, the composition or the ideas behind this work.</p></div>
             </div>
-            <div class="studio-guide-content" id="studio-guide-content" aria-live="polite">Choose a topic to see the relevant guide.</div>
-            <button type="button" class="text-button" id="studio-guides-open">Browse all Art 101 guides</button>
-          </details>
-        </section>
-
+            <div class="suggestions" aria-label="Suggested questions">
+              <button type="button" class="suggestion" data-prompt="Explain the materials and technique used in this artwork">Materials and technique</button>
+              <button type="button" class="suggestion" data-prompt="What should I look at first in this composition?">Read the composition</button>
+            </div>
+            <form class="composer" id="curator-form">
+              <label class="visually-hidden" for="curator-input">Ask the art curator about this artwork</label>
+              <textarea id="curator-input" rows="2" placeholder="Ask about this artwork…"></textarea>
+              <button type="submit" class="button primary">Send</button>
+            </form>
+          </section>
+        </div>
+      </section>
+      <section class="studio-tab-panel" id="room-tab" role="tabpanel" aria-labelledby="room-tab-button" hidden>
+        <div class="room-workflow-grid">
         <section class="studio-panel visualizer-panel" aria-labelledby="visualizer-heading">
           <div class="panel-heading"><div><h2 id="visualizer-heading">Room visualizer</h2><p id="visualizer-subtitle">Preview the selected artwork in your space.</p></div><label class="compact-select"><span class="visually-hidden">Room preset</span><select id="room-preset"><option value="living">Living room</option><option value="bedroom">Bedroom</option><option value="dining">Dining room</option><option value="office">Office</option></select></label></div>
           <div class="room-stage" id="room-stage" role="group" aria-label="Room preview">
@@ -151,7 +177,6 @@
           </div>
           <div class="room-dimensions"><span id="room-art-dimensions">No artwork staged</span><span id="room-wall-dimensions">12 × 8 ft wall</span></div>
         </section>
-
         <aside class="studio-panel acquisition-panel" aria-labelledby="acquisition-heading">
           <div class="panel-heading"><div><h2 id="acquisition-heading">Acquisition &amp; framing</h2><p>Compare purchase and rental terms for this artwork.</p></div></div>
 
@@ -162,7 +187,6 @@
           <div class="price-breakdown" id="price-breakdown"><div><span>Price</span><strong>Not supplied</strong></div><div><span>Rental equity credit</span><strong>Not supplied</strong></div></div>
           <div class="acquisition-actions">
             <button type="button" class="button primary full-width" id="acquisition-add">Save acquisition option</button>
-            <button type="button" class="button secondary full-width" id="collection-add">Save to my collection</button>
           </div>
           <details class="framing-request-panel" id="framing-request-panel">
             <summary>Framing and delivery quote</summary>
@@ -188,34 +212,32 @@
           <details class="provider-requests" id="provider-requests" hidden><summary id="provider-requests-summary">Provider request history</summary><div id="provider-requests-list" class="gallery-requests-list"></div></details>
           <p class="action-feedback" id="acquisition-feedback" role="status"></p>
         </aside>
-      </div>
+        </div>
+      </section>
     </section>
 
     <section class="page learn-page" id="learn-view" hidden aria-labelledby="learn-heading">
-      <div class="learn-intro"><div><button type="button" class="back-link" id="learn-back-artists">← Artists</button><h1 id="learn-heading">Learn about art.</h1><p>Understand materials, techniques, movements, collecting and display.</p></div>
-        <form id="learn-search-form" class="learn-search"><label class="visually-hidden" for="learn-search-input">Search art topics</label><input id="learn-search-input" type="search" placeholder="Search art history, movements, materials…"><button type="submit" class="button primary">Search</button></form>
-      </div>
+      <div class="learn-intro"><h1 id="learn-heading">Learn about art</h1></div>
+      <form id="learn-search-form" class="learn-search" role="search"><label class="visually-hidden" for="learn-search-input">Search art history, materials, techniques or collecting</label><input id="learn-search-input" type="search" placeholder="Search art history, materials, techniques or collecting…"><button type="submit" class="button primary">Search</button></form>
       <div class="learn-layout">
-        <aside class="learn-topic-list" aria-label="Learning topics"><div id="learn-topic-groups"></div></aside>
-        <article class="learn-article-panel" id="learn-article" aria-live="polite"><div class="learn-welcome"><h2>Explore a topic</h2><p>Choose a subject or search the guide library.</p></div></article>
+        <aside class="learn-topic-list" aria-label="Learning subjects"><div id="learn-topic-groups"></div></aside>
+        <article class="learn-article-panel" id="learn-article" aria-live="polite"><div class="learn-welcome"><h2>Choose a subject</h2><p>Select a section or search for a topic to read the relevant guide.</p></div></article>
       </div>
       <p class="learn-results-status" id="learn-results-status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="page collection-page" id="collection-view" hidden aria-labelledby="collection-heading">
-      <div class="section-title"><div><h1 id="collection-heading">My collection</h1></div></div>
+      <div class="section-title"><div><h1 id="collection-heading">My collection</h1><p>Artwork you have saved using the heart button.</p></div></div>
       <div class="art-grid" id="collection-grid"></div>
-      <p class="empty-state" id="collection-empty">Your collection is empty.</p>
+      <div class="collection-empty empty-state" id="collection-empty"><p>Your collection is empty. Save an artwork with the heart button to keep it here.</p><button type="button" class="button primary" id="collection-browse">Explore the marketplace</button></div>
     </section>
-
-
   </main>
 
   <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
     <form method="dialog" class="dialog-shell" id="settings-form">
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button type="button" class="icon-close" data-close-dialog="settings-dialog" aria-label="Close settings">×</button></div>
       <div class="dialog-content">
-        <section class="settings-section"><h3>AI curator</h3><p class="settings-help">Optional. Connect an AI service to use conversational art recommendations. Discover, Learn, your collection and room preview work without it.</p>
+        <section class="settings-section"><h3>AI curator</h3><p class="settings-help">Optional. Connect an AI service for artwork questions and recommendations. Browsing, learning and your collection work without it.</p>
           <div class="field"><label for="router-provider">AI service</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
           <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Enter a model name"></div>
           <div class="field"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" autocomplete="url"></div>
@@ -239,6 +261,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261226-curatorial-studio"></script>
+  <script type="module" src="/static/js/main.js?v=20261227-art-studio-v3"></script>
 </body>
 </html>

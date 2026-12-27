@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -79,6 +80,19 @@ async def add_security_headers(request: Request, call_next):
         "img-src 'self' https: data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     )
     return response
+
+
+@app.exception_handler(404)
+async def render_not_found(request: Request, exc: HTTPException):
+    # API, agent resources and static assets retain machine-readable 404 responses.
+    if request.url.path.startswith(("/api/", "/static/")) or request.url.path.endswith(".json"):
+        return await http_exception_handler(request, exc)
+    return _templates.TemplateResponse(
+        request=request,
+        name="404.html",
+        context={"request": request},
+        status_code=404,
+    )
 
 
 @app.get("/", include_in_schema=False)

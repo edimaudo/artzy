@@ -1,23 +1,25 @@
 const generalDisclaimer = 'General learning information, not a condition assessment or conservation instruction for a specific object. Materials, age and condition vary. Ask the artist, gallery or a qualified conservator before cleaning, moving, repairing or reframing a work.';
 
 export const GUIDE_GROUPS = [
-  {title:'Materials and care',topics:[
-    {id:'mediums',label:'Art materials'},
-    {id:'prints',label:'Prints and editions'},
-    {id:'framing',label:'Framing basics'},
-    {id:'care',label:'Artwork care'},
-    {id:'lighting',label:'Light and display'}
-  ]},
-  {title:'Canadian art histories',topics:[
-    {id:'canadian_art',label:'Canadian art overview'},
+  {title:'Art history',topics:[
+    {id:'canadian_art',label:'Canadian art history'},
     {id:'group_seven',label:'Group of Seven'},
     {id:'inuit_art',label:'Inuit art and Kinngait'},
     {id:'indigenous_art',label:'First Nations, Inuit and Métis artists'}
   ]},
+  {title:'Materials and techniques',topics:[
+    {id:'mediums',label:'Painting and drawing materials'},
+    {id:'prints',label:'Printmaking and editions'}
+  ]},
+  {title:'Display and care',topics:[
+    {id:'framing',label:'Framing'},
+    {id:'care',label:'Caring for artwork'},
+    {id:'lighting',label:'Light and display'}
+  ]},
   {title:'Collecting and buying',topics:[
     {id:'provenance',label:'Provenance and authenticity'},
     {id:'buying',label:'Questions before buying'},
-    {id:'rent',label:'Rent-to-own terms'}
+    {id:'rent',label:'Rental and purchase terms'}
   ]}
 ];
 
@@ -100,7 +102,6 @@ export const GUIDES = {
       {heading:'How to explore a work',text:'Start with the artist’s name, the work’s date, medium, place of creation and the artist’s own account of the work. Look for reliable collection records, artist interviews, exhibition histories and scholarly publications. Avoid assigning a movement or cultural identity based only on visual style.'}
     ],
     source:'artzy Art Collecting 101 — contextual overview',
-    note:'This is an introductory map, not an exhaustive history. Use period-, artist- and community-specific sources for deeper interpretation.',
     sources:[
       {title:'National Gallery of Canada — Collection',publisher:'National Gallery of Canada',url:'https://www.gallery.ca/collection'},
       {title:'Art Canada Institute — Art books and artist histories',publisher:'Art Canada Institute',url:'https://www.aci-iac.ca/'}
