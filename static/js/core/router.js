@@ -107,7 +107,7 @@ export async function chatCompletion(messages, tools, settings = getSettings(), 
   signal, onContentDelta = () => {}, timeoutMs = 30000
 } = {}) {
   const active = getActiveProvider(settings);
-  if (!isProviderReady(settings)) throw new Error('Connect an AI model in Settings before using the curator.');
+  if (!isProviderReady(settings)) throw new Error('Open AI settings in the Ask artzy panel and add a provider connection before starting a conversation.');
   let url;
   try { url = new URL(`${active.baseUrl}/chat/completions`); } catch { throw new Error('The configured model API URL is invalid.'); }
   if (url.username || url.password || url.hash) throw new Error('The model API URL cannot contain credentials or a fragment.');

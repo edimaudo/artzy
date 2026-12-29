@@ -14,6 +14,10 @@ Neuro SAN-style graph and selects the caller's active inference router. This
 matches the specification's browser execution model while keeping the application
 itself Python + FastAPI + Jinja2.
 
+## User interface integration
+
+The **Ask artzy** assistant is registered in the shared application shell and is available from every page through an accessible bottom-right launcher. Opening it reveals an upward-opening, viewport-fixed overlay; it does not change document width or reflow page content. The Art Studio curator and the site-wide assistant share the same browser-run `gallery_curator` network and conversation. Chat history and a compact, non-secret application context (current page, selected artwork and room settings) are retained in tab-scoped session storage so the visitor can move between Artists, Learn about art, Marketplace, Art Studio and My collection without losing the thread. Provider, model, API URL and BYOK configuration are available in the assistant's expandable AI settings section. The interface can request catalogue and guide reads and can propose registered room-staging and acquisition-selection writes. The action runtime validates schemas and presents the exact action and arguments for approval before dispatch. The provider key remains in tab-scoped session storage and is sent only to the selected LLM router, not to artzy's public manifest, MCP endpoint or a peer network.
+
 ## Capability status
 
 | Profile requirement | Current implementation | Status |

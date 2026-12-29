@@ -23,7 +23,25 @@ let currentCatalogue = [...REFERENCE_ARTWORKS];
 let currentArtwork = null;
 let acquisitionMode = 'rent_3mo';
 let activeView = 'artists';
-let chatHistory = [];
+const SESSION_CHAT_KEY = 'artzy.v1.session-chat';
+const SESSION_ARTWORK_KEY = 'artzy.v1.session-artwork';
+function readSessionChatHistory() {
+  try {
+    const value = JSON.parse(globalThis.sessionStorage?.getItem(SESSION_CHAT_KEY) || '[]');
+    if (!Array.isArray(value)) return [];
+    return value.filter((item) => item && ['user','assistant'].includes(item.role) && typeof item.content === 'string')
+      .slice(-20).map((item) => ({role:item.role,content:item.content.slice(0,6000)}));
+  } catch { return []; }
+}
+function persistSessionChatHistory() {
+  try { globalThis.sessionStorage?.setItem(SESSION_CHAT_KEY, JSON.stringify(chatHistory.slice(-20))); }
+  catch { /* Conversation remains available in memory when tab storage is unavailable. */ }
+}
+function readSessionArtworkId() {
+  try { return globalThis.sessionStorage?.getItem(SESSION_ARTWORK_KEY) || ''; }
+  catch { return ''; }
+}
+let chatHistory = readSessionChatHistory();
 let executionEvents = [];
 let pendingReview = null;
 let reviewResolve = null;
@@ -231,10 +249,15 @@ function setView(view) {
   $('#collection-view').hidden = view !== 'collection';
   $('#learn-view').hidden = view !== 'learn';
   const navView = view === 'workspace' ? 'discover' : view;
-  $$('.nav-link').forEach((button) => button.classList.toggle('is-active', button.dataset.view === navView));
+  $$('.nav-link').forEach((button) => {
+    const current = button.dataset.view === navView;
+    button.classList.toggle('is-active', current);
+    if (current) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
+  });
   if (view === 'artists') renderArtists($('#artist-search-input')?.value || '');
   if (view === 'collection') renderCollection();
   if (view === 'learn') renderLearnPage();
+  updateAssistantContextLabel();
   window.scrollTo({ top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
@@ -368,12 +391,12 @@ function findArtwork(id) {
   return getArtworkById(id);
 }
 
-function selectArtwork(id) {
+function selectArtwork(id, {navigate = true} = {}) {
   const artwork = findArtwork(id);
   if (!artwork) { showToast('That artwork is no longer available in this selection.'); return; }
   currentArtwork = artwork;
-  chatHistory = [];
-  $('#conversation').innerHTML = '<div class="message assistant-message"><p>Ask about the artist, the materials, the composition or the ideas behind this work.</p></div>';
+  try { globalThis.sessionStorage?.setItem(SESSION_ARTWORK_KEY, artwork.id); } catch { /* Keep current selection in memory if tab storage is unavailable. */ }
+  updateAssistantContextLabel();
   acquisitionMode = hasConfirmedRentalOffer(artwork) ? 'rent_3mo' : 'purchase';
   $('#workspace-heading').textContent = artwork.title || 'Artwork';
   $('#workspace-artist').textContent = [artwork.artist, artwork.medium, dimensionsLabel(artwork)].filter(Boolean).join(' · ');
@@ -409,7 +432,8 @@ function selectArtwork(id) {
   updateAcquisitionButton();
   updateFramingServiceAvailability();
   setStudioTab('artwork');
-  setView('workspace');
+  if (navigate) setView('workspace');
+  updateAssistantContextLabel();
   updateAgentState();
 }
 
@@ -436,10 +460,8 @@ function updatePriceBreakdown() {
   const rentToOwnTotal = rentalAvailable && Number.isFinite(rentalTotal) && Number.isFinite(balanceAfterCredit)
     ? rentalTotal + balanceAfterCredit : null;
   const rentToOwnLine = `<div><span>Rent 3 months, then purchase (projection)</span><strong>${moneyCAD(rentToOwnTotal)}</strong></div>`;
-  const checkedDate = typeof currentArtwork.priceCheckedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(currentArtwork.priceCheckedAt)
-    ? new Date(`${currentArtwork.priceCheckedAt}T12:00:00Z`).toLocaleDateString('en-CA',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '';
   const baseBreakdown = currentArtwork.externalReference === true
-    ? `<div><span>Source price${checkedDate ? ` · ${escapeHTML(checkedDate)}` : ''}</span><strong>${moneyCAD(price)}</strong></div>`
+    ? `<div><span>Listing price</span><strong>${moneyCAD(price)}</strong></div>`
     : acquisitionMode === 'rent_3mo'
       ? `<div><span>Monthly rental</span><strong>${moneyCAD(monthly)}</strong></div><div><span>3-month rental total</span><strong>${moneyCAD(rentalTotal)}</strong></div><div><span>Purchase equity credit</span><strong>${moneyCAD(credit)}</strong></div><div><span>Purchase price</span><strong>${moneyCAD(price)}</strong></div><div><span>Balance after credit</span><strong>${moneyCAD(balanceAfterCredit)}</strong></div>${rentToOwnLine}`
       : `<div><span>Purchase price</span><strong>${moneyCAD(price)}</strong></div><div><span>3-month rental alternative</span><strong>${moneyCAD(rentalTotal)}</strong></div><div><span>Rental equity credit</span><strong>${moneyCAD(credit)}</strong></div>${rentToOwnLine}`;
@@ -521,9 +543,10 @@ function applyRoomState(room) {
       || getArtworkById(id);
     if (source) normalized.artworkSnapshots[id] = artworkSnapshot(source);
   }
-  $('#room-stage').style.background = normalized.wall;
+  $('#room-stage').dataset.roomPreset = normalized.preset;
+  $('#room-wall-surface').style.backgroundColor = normalized.wall;
   $('#room-preset').value = normalized.preset;
-  $('#room-furniture').className = `room-furniture ${normalized.scaleReference === 'console' ? 'console' : 'sofa'}`;
+  $('#room-furniture').className = `room-furniture ${normalized.scaleReference === 'console' ? 'console' : 'sofa'} ${normalized.preset}`;
   $('#room-furniture').hidden = normalized.scaleReference === 'none';
   $('#room-wall-width').value = normalized.wallWidthFt;
   $('#room-wall-height').value = normalized.wallHeightFt;
@@ -674,26 +697,31 @@ function applyLocalRoomChange(changes) {
 }
 
 function appendMessage(role, text, resultCards = []) {
-  const wrapper = document.createElement('div');
-  wrapper.className = `message ${role === 'user' ? 'user-message' : 'assistant-message'}`;
-  const paragraph = document.createElement('p');
-  paragraph.textContent = text;
-  wrapper.append(paragraph);
-  if (resultCards.length) {
-    const list = document.createElement('div');
-    list.className = 'message-results';
-    resultCards.slice(0, 5).forEach((artwork) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.artwork = artwork.id;
-      button.textContent = `${artwork.title} — ${artwork.medium || 'Medium not supplied'} (${dimensionsLabel(artwork)})`;
-      list.append(button);
-    });
-    wrapper.append(list);
-  }
-  $('#conversation').append(wrapper);
-  $('#conversation').scrollTop = $('#conversation').scrollHeight;
-  return paragraph;
+  const paragraphs = [];
+  const feeds = [$('#conversation'), $('#global-conversation')].filter(Boolean);
+  feeds.forEach((feed) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = `message ${role === 'user' ? 'user-message' : 'assistant-message'}`;
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    wrapper.append(paragraph);
+    if (resultCards.length) {
+      const list = document.createElement('div');
+      list.className = 'message-results';
+      resultCards.slice(0, 5).forEach((artwork) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.artwork = artwork.id;
+        button.textContent = `${artwork.title} — ${artwork.medium || 'Medium not supplied'} (${dimensionsLabel(artwork)})`;
+        list.append(button);
+      });
+      wrapper.append(list);
+    }
+    feed.append(wrapper);
+    feed.scrollTop = feed.scrollHeight;
+    paragraphs.push(paragraph);
+  });
+  return paragraphs;
 }
 
 function appendSearchCards(artworks) {
@@ -702,10 +730,15 @@ function appendSearchCards(artworks) {
 }
 
 function updateAgentState() {
-  const status = $('#agent-state');
   const ready = isProviderReady();
-  status.hidden = !ready;
-  status.textContent = ready ? 'AI curator ready' : '';
+  const studioStatus = $('#agent-state');
+  if (studioStatus) {
+    studioStatus.hidden = !ready;
+    studioStatus.textContent = ready ? 'AI curator ready' : '';
+  }
+  const globalStatus = $('#global-agent-state');
+  if (globalStatus) globalStatus.textContent = ready ? 'Connected · catalogue, learning and room actions are available' : 'AI provider not connected';
+  updateAssistantContextLabel();
 }
 
 function reviewHtml({ name, effect, args, source }) {
@@ -1029,44 +1062,63 @@ function renderLearnPage(query = activeLearnQuery, preferFirst = false) {
   else if (results.length) { activeLearnTopic = results[0].id; renderLearnArticle(activeLearnTopic); }
   else renderLearnArticle('');
   $('#learn-search-input').value = query;
+  updateAssistantContextLabel();
 }
 
-async function sendCuratorMessage(request) {
-  const clean = request.trim();
-  if (!clean) return;
+let curatorBusy = false;
+
+async function sendCuratorMessage(request, inputSelector = '#curator-input') {
+  const clean = String(request || '').trim();
+  if (!clean || curatorBusy) return;
+  const sourceInput = $(inputSelector);
+  if (sourceInput) sourceInput.value = '';
   appendMessage('user', clean);
   chatHistory.push({ role:'user', content:clean });
-  $('#curator-input').value = '';
+  persistSessionChatHistory();
   if (!isProviderReady()) {
-    const message = 'The AI curator is optional. Connect an AI service in Settings to use chat; browsing, room preview and your collection work without it.';
+    const message = 'Add your provider, model and API key under “AI settings and API key” in this panel. Browsing and saving favourites work without an AI connection.';
     appendMessage('assistant', message);
     chatHistory.push({ role:'assistant', content:message });
+    persistSessionChatHistory();
+    $('#assistant-provider-settings').open = true;
+    setAssistantOpen(true, {focus:false});
     return;
   }
-  $('#agent-state').textContent = 'Curator working…';
-  const submit = $('#curator-form button[type="submit"]');
-  submit.disabled = true;
+  curatorBusy = true;
+  const submitButtons = [$('#curator-form button[type="submit"]'), $('#assistant-curator-form button[type="submit"]')].filter(Boolean);
+  submitButtons.forEach((button) => { button.disabled = true; });
+  ['#agent-state', '#global-agent-state'].map($).filter(Boolean).forEach((status) => { status.hidden = false; status.textContent = 'Artzy is working…'; });
   try {
     const recentHistory = chatHistory.slice(-10, -1);
-    const selectedContext = currentArtwork ? `\n\nCurrent selected artwork from the catalogue: ${JSON.stringify({id:currentArtwork.id,title:currentArtwork.title,dimensions:currentArtwork.dimensions || null,medium:currentArtwork.medium || null})}. Use its ID when referring to this artwork.` : '';
-    const responseLine = appendMessage('assistant', '');
+    const sessionContext = buildAssistantSessionContext();
+    const contextualRequest = `${clean}\n\nCurrent artzy session context (use only where relevant): ${JSON.stringify(sessionContext)}`;
+    const responseLines = appendMessage('assistant', '');
     let streamedText = '';
-    const result = await runtime.run(clean + selectedContext, recentHistory, {
+    const result = await runtime.run(contextualRequest, recentHistory, {
       onContentDelta:(delta) => {
         streamedText += delta;
-        responseLine.textContent = streamedText;
-        $('#conversation').scrollTop = $('#conversation').scrollHeight;
+        responseLines.forEach((line) => {
+          line.textContent = streamedText;
+          const feed = line.closest('.conversation, .global-conversation');
+          if (feed) feed.scrollTop = feed.scrollHeight;
+        });
       }
     });
-    responseLine.textContent = result.text;
+    responseLines.forEach((line) => { line.textContent = result.text; });
     chatHistory.push({ role:'assistant', content:result.text });
     if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20);
+    persistSessionChatHistory();
     executionEvents.unshift({type:'completion',agent:'gallery_curator',status:'succeeded',model:result.model,at:new Date().toISOString()});
   } catch (error) {
-    appendMessage('assistant', `The curator could not complete that request. ${error.message}`);
+    const message = `The curator could not complete that request. ${error.message}`;
+    appendMessage('assistant', message);
+    chatHistory.push({role:'assistant',content:message});
+    if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20);
+    persistSessionChatHistory();
     executionEvents.unshift({type:'completion',agent:'gallery_curator',status:'failed',message:error.message,at:new Date().toISOString()});
   } finally {
-    submit.disabled = false;
+    curatorBusy = false;
+    submitButtons.forEach((button) => { button.disabled = false; });
     updateAgentState();
   }
 }
@@ -1141,14 +1193,22 @@ async function restoreArtzyBackup(file) {
 }
 
 
-function openSettings() {
+function populateProviderForm() {
   const settings = getSettings();
-  $('#router-provider').value = settings.provider || 'mozilla_otari';
+  const provider = settings.provider || 'mozilla_otari';
+  $('#router-provider').value = provider;
   $('#router-model').value = settings.model || '';
   $('#router-base-url').value = settings.baseUrl || '';
   $('#router-key').value = settings.apiKey || '';
-  $('#router-key').disabled = !getProviderDefaults(settings.provider || 'mozilla_otari').needsKey;
+  $('#router-key').disabled = !getProviderDefaults(provider).needsKey;
+  $('#router-key').type = 'password';
+  $('#router-key-toggle').textContent = 'Show';
+  $('#router-key-toggle').setAttribute('aria-pressed','false');
+  $('#router-key-toggle').setAttribute('aria-label','Show API key');
   $('#router-status').textContent = '';
+}
+
+function openSettings() {
   setDialogOpen('settings-dialog', true);
 }
 
@@ -1169,12 +1229,16 @@ function setProviderDefaultsInForm() {
   $('#router-base-url').value = defaults.baseUrl;
   $('#router-key').value = '';
   $('#router-key').disabled = !defaults.needsKey;
+  $('#router-key').type = 'password';
+  $('#router-key-toggle').textContent = 'Show';
+  $('#router-key-toggle').setAttribute('aria-pressed','false');
+  $('#router-key-toggle').setAttribute('aria-label','Show API key');
 }
 
 async function saveProvider() {
   const settings = providerFromForm();
   saveSettings(settings);
-  $('#router-status').textContent = 'AI curator settings saved.';
+  $('#router-status').textContent = isProviderReady(getSettings()) ? 'Connection settings saved. Artzy is ready.' : (getProviderDefaults(settings.provider).needsKey ? 'Provider settings saved. Add an API key to enable chat.' : 'Provider settings saved.');
   updateAgentState();
 }
 
@@ -1355,9 +1419,86 @@ $('#provider-requests-list').addEventListener('click',(event) => {
   }
 });
 
-// Curator conversations and the independent learning library.
-$('#curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#curator-input').value); });
-$$('[data-prompt]').forEach((button) => button.addEventListener('click', () => sendCuratorMessage(button.dataset.prompt)));
+function setAssistantOpen(open, {focus = true} = {}) {
+  const panel = $('#artzy-assistant-panel');
+  const toggle = $('#assistant-toggle');
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.setAttribute('aria-label', open ? 'Hide Ask artzy' : 'Open Ask artzy');
+  $('.assistant-open-label', toggle).hidden = open;
+  $('.assistant-close-label', toggle).hidden = !open;
+  if (open) {
+    updateAssistantContextLabel();
+    if (!isProviderReady()) $('#assistant-provider-settings').open = true;
+    if (focus) requestAnimationFrame(() => $('#assistant-curator-input')?.focus());
+  } else if (focus) {
+    toggle.focus();
+  }
+}
+
+function buildAssistantSessionContext() {
+  const room = getRoomState();
+  const artwork = currentArtwork ? {
+    id:currentArtwork.id,
+    title:currentArtwork.title || null,
+    artist:currentArtwork.artist || null,
+    medium:currentArtwork.medium || null,
+    dimensions:currentArtwork.dimensions || null,
+    year:currentArtwork.yearCreated || currentArtwork.year || null
+  } : null;
+  return {
+    currentPage:activeView,
+    selectedArtwork:artwork,
+    room:{
+      preset:room.preset,
+      wallColour:room.wall,
+      scaleReference:room.scaleReference,
+      wallWidthFt:room.wallWidthFt,
+      wallHeightFt:room.wallHeightFt,
+      stagedArtworkIds:Array.isArray(room.artworkIds) ? room.artworkIds.slice(0,5) : []
+    },
+    learning:activeView === 'learn' ? {search:activeLearnQuery || '', selectedTopic:activeLearnTopic || ''} : null
+  };
+}
+
+function updateAssistantContextLabel() {
+  const label = $('#assistant-context-label');
+  if (!label) return;
+  if (currentArtwork) label.textContent = `Selected artwork: ${[currentArtwork.title,currentArtwork.artist].filter(Boolean).join(' · ')}`;
+  else if (activeView === 'learn') label.textContent = activeLearnTopic ? `Learning topic: ${activeLearnTopic}` : 'Browsing art learning.';
+  else if (activeView === 'discover') label.textContent = 'Browsing the Marketplace.';
+  else if (activeView === 'artists') label.textContent = 'Exploring Canadian artists.';
+  else if (activeView === 'collection') label.textContent = 'Looking at your saved artwork.';
+  else label.textContent = 'Available throughout artzy.';
+}
+
+function renderSavedSessionConversation() {
+  if (!chatHistory.length) return;
+  ['#conversation','#global-conversation'].forEach((selector) => {
+    const feed = $(selector);
+    if (feed) feed.replaceChildren();
+  });
+  chatHistory.forEach((entry) => appendMessage(entry.role, entry.content));
+}
+
+$('#assistant-toggle').addEventListener('click', () => setAssistantOpen($('#artzy-assistant-panel').hidden));
+$('#assistant-hide').addEventListener('click', () => setAssistantOpen(false));
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || $('#artzy-assistant-panel').hidden) return;
+  if ($('#review-dialog').open || $('#settings-dialog').open) return;
+  event.preventDefault();
+  setAssistantOpen(false);
+});
+
+// Site-wide curator conversations share one browser runtime and conversation history.
+$('#curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#curator-input').value, '#curator-input'); });
+$('#assistant-curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#assistant-curator-input').value, '#assistant-curator-input'); });
+$$('[data-prompt]').forEach((button) => button.addEventListener('click', () => {
+  const insideAssistant = button.closest('#artzy-assistant-panel');
+  sendCuratorMessage(button.dataset.prompt, insideAssistant ? '#assistant-curator-input' : '#curator-input');
+}));
+$('#global-conversation').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
 $('#learn-search-form').addEventListener('submit', (event) => {
   event.preventDefault();
   renderLearnPage($('#learn-search-input').value.trim(), true);
@@ -1377,11 +1518,19 @@ $('#data-import').addEventListener('click',() => $('#data-import-file').click())
 $('#data-import-file').addEventListener('change',(event) => restoreArtzyBackup(event.target.files?.[0]));
 $$('[data-close-dialog]').forEach((button) => button.addEventListener('click', () => setDialogOpen(button.dataset.closeDialog, false)));
 $('#router-provider').addEventListener('change', setProviderDefaultsInForm);
+$('#router-key-toggle').addEventListener('click', () => {
+  const key = $('#router-key');
+  const show = key.type === 'password';
+  key.type = show ? 'text' : 'password';
+  $('#router-key-toggle').textContent = show ? 'Hide' : 'Show';
+  $('#router-key-toggle').setAttribute('aria-pressed',String(show));
+  $('#router-key-toggle').setAttribute('aria-label',show ? 'Hide API key' : 'Show API key');
+});
 $('#router-save').addEventListener('click', saveProvider);
 $('#router-clear').addEventListener('click', () => {
   clearProviderCredentials();
   $('#router-key').value = '';
-  $('#router-status').textContent = 'AI access key cleared.';
+  $('#router-status').textContent = 'API key cleared from this browser tab.';
   updateAgentState();
 });
 $('#router-test').addEventListener('click', async () => {
@@ -1411,6 +1560,8 @@ if (!initialStorageStatus.persistent) {
   if (backupStatus) backupStatus.textContent = `Browser storage is unavailable. Changes will not persist after this tab closes. ${initialStorageStatus.error}`;
 }
 setPreferences();
+populateProviderForm();
+$('#assistant-provider-settings').open = !isProviderReady();
 applyRoomState(getRoomState());
 renderArtists();
 renderLandingArtwork();
@@ -1419,6 +1570,10 @@ renderCollection();
 updateFramingServiceAvailability();
 renderGalleryRequests();
 setView('home');
+const restoredArtworkId = readSessionArtworkId();
+if (restoredArtworkId) selectArtwork(restoredArtworkId, {navigate:false});
+renderSavedSessionConversation();
 updateAgentState();
 renderLearnPage();
+setAssistantOpen(false, {focus:false});
 

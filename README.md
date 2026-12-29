@@ -67,3 +67,7 @@ content/                 Author-managed content area
 static/public/           Agent manifest, network graph and link map
 agent_mcp.py             Read-only public MCP capabilities
 ```
+
+## Site-wide agent chat
+
+Ask artzy is available on every page through a bottom-right launcher. Its panel opens upward as a fixed overlay without widening or reflowing the application. The Art Studio curator and global assistant share the same browser-run `gallery_curator` network, conversation history and compact session context across page navigation. Expand **AI settings and API key** in the assistant to choose a provider, model and API base URL, enter a BYOK key, test the connection or clear the key. The assistant can search the published artwork catalogue and learning guides, and propose registered room and acquisition actions. The browser validates action arguments and requests user approval for writes; a model response alone is not treated as a completed provider transaction. Chat history and the active artwork selection are retained in tab-scoped session storage; the API key remains tab-scoped and is not written to IndexedDB.
