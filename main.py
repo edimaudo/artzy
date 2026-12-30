@@ -24,6 +24,18 @@ STATIC_DIR: Final[Path] = BASE_DIR / "static"
 PUBLIC_DIR: Final[Path] = STATIC_DIR / "public"
 TEMPLATES_DIR: Final[Path] = BASE_DIR / "templates"
 
+# Keep the artwork-led landing image server-rendered so it appears before the
+# browser module finishes initializing. The image is the same source-linked
+# Rapids listing used by the client catalogue.
+LANDING_FEATURED_ARTWORK: Final[dict[str, str]] = {
+    "id": "saatchi-rapids",
+    "title": "Rapids",
+    "artist": "Alexandra Romano",
+    "meta": "Alexandra Romano · Acrylic on canvas · 2016",
+    "image_url": "https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg",
+    "fallback_image_url": "https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg?v=1765309722&width=1946",
+}
+
 app = FastAPI(
     title="artzy",
     description="Canadian art discovery, art education, artist profiles and artwork acquisition studio.",
@@ -95,13 +107,48 @@ async def render_not_found(request: Request, exc: HTTPException):
     )
 
 
-@app.get("/", include_in_schema=False)
-async def home(request: Request):
+def _render_app(request: Request, view: str, artwork_id: str = ""):
     return _templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"request": request, "framing_network_url": _framing_network_url(request)},
+        context={
+            "request": request,
+            "framing_network_url": _framing_network_url(request),
+            "initial_view": view,
+            "initial_artwork_id": artwork_id,
+            "landing_feature": LANDING_FEATURED_ARTWORK,
+        },
     )
+
+
+@app.get("/", include_in_schema=False)
+async def root(request: Request):
+    return _render_app(request, "landing")
+
+
+@app.get("/marketplace", include_in_schema=False)
+async def marketplace(request: Request):
+    return _render_app(request, "discover")
+
+
+@app.get("/artists", include_in_schema=False)
+async def artists(request: Request):
+    return _render_app(request, "artists")
+
+
+@app.get("/learn", include_in_schema=False)
+async def learn(request: Request):
+    return _render_app(request, "learn")
+
+
+@app.get("/collection", include_in_schema=False)
+async def collection(request: Request):
+    return _render_app(request, "collection")
+
+
+@app.get("/artwork/{artwork_id}", include_in_schema=False)
+async def artwork(request: Request, artwork_id: str):
+    return _render_app(request, "workspace", artwork_id)
 
 
 def _framing_network_url(request: Request) -> str:

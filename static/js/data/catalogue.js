@@ -42,6 +42,7 @@ export const REFERENCE_ARTWORKS = [
     artworkNote:'Romano describes this original acrylic painting as a river in motion. Swirls of deep blue, teal and shifting purples collide and dissolve to suggest the force and turbulence of rushing water.',
     priceCAD:850, priceCheckedAt:'2026-12-25', listingCheckedAt:'2026-12-25', sourceImageVerified:true, rentEligible:null, rental:null, availability:'See current listing',
     imageUrl:'https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg',
+    imageFallbackUrl:'https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg?v=1765309722&width=1946',
     source:'Saatchi Art Canada', providerName:'Saatchi Art Canada',
     sourceUrl:'https://www.saatchiart.com/en-ca/art/Painting-Rapids/809133/3014174/view',
     artistProfileUrl:'https://www.saatchiart.com/en-ca/aromanoart', imageCredit:'Saatchi Art listing image',
@@ -136,6 +137,7 @@ function normalizeArtwork(record) {
   const normalized = { ...record };
   normalized.imageClass = null;
   normalized.imageUrl = sanitizeArtworkImageUrl(record.imageUrl);
+  normalized.imageFallbackUrl = sanitizeArtworkImageUrl(record.imageFallbackUrl) || null;
   normalized.sourceUrl = sanitizeSourceUrl(record.sourceUrl) || null;
   if (record.dimensions) {
     const unit = String(record.dimensions.unit || 'in').toLowerCase();

@@ -9,18 +9,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261230-learning-chat-wide-v6">
+  <link rel="stylesheet" href="/static/styles.css?v=20261230-artwork-images-v9">
 </head>
-<body>
+<body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="brand" href="#home" data-home-link aria-label="artzy home">artzy</a>
+    <a class="brand" href="/" aria-label="artzy landing page">artzy</a>
     <nav class="primary-nav" aria-label="Main navigation">
-      <button type="button" class="nav-link" data-view="home">Home</button>
-      <button type="button" class="nav-link" data-view="artists">Artists</button>
-      <button type="button" class="nav-link" data-view="learn">Learn about art</button>
-      <button type="button" class="nav-link" data-view="discover">Marketplace</button>
-      <button type="button" class="nav-link" data-view="collection">My collection</button>
+      <a class="nav-link" href="/artists" data-view="artists">Artists</a>
+      <a class="nav-link" href="/learn" data-view="learn">Learn about art</a>
+      <a class="nav-link" href="/marketplace" data-view="discover">Marketplace</a>
+      <a class="nav-link" href="/collection" data-view="collection">My collection</a>
     </nav>
     <div class="topbar-actions">
       <div class="pref-group" role="group" aria-label="Colour theme">
@@ -37,26 +36,33 @@
   </header>
 
   <main id="main">
-    <section class="page landing-page" id="home-view" aria-labelledby="home-heading">
+    <section class="page landing-page" id="landing-view" {% if initial_view != 'landing' %}hidden{% endif %} aria-labelledby="landing-heading">
       <div class="landing-hero">
         <div class="landing-copy">
-          <h1 id="home-heading">Make room for art.</h1>
-          <p>Discover artists working across Canada, explore original artworks and find the right place for a piece in your home.</p>
+          <h1 id="landing-heading">Find art that feels like yours.</h1>
+          <p>Discover Canadian artists, explore original artworks and learn what makes each piece worth looking at.</p>
           <div class="landing-actions">
-            <button type="button" class="button primary" data-view="artists">Discover artists</button>
-            <button type="button" class="button secondary" data-view="discover">Explore the marketplace</button>
+            <a class="button primary" href="/marketplace" data-view="discover">Explore the marketplace</a>
+            <a class="landing-secondary-link" href="/artists" data-view="artists">Meet the artists <span aria-hidden="true">→</span></a>
           </div>
         </div>
-        <figure class="landing-image" id="landing-artwork"></figure>
+        <a class="landing-featured-work" id="landing-featured-work" href="/artwork/{{ landing_feature.id }}" data-artwork="{{ landing_feature.id }}" aria-label="Explore {{ landing_feature.title }} by {{ landing_feature.artist }}">
+          <span class="landing-feature-image"><img id="landing-feature-image" src="{{ landing_feature.image_url }}" data-fallback-src="{{ landing_feature.fallback_image_url }}" alt="{{ landing_feature.title }} by {{ landing_feature.artist }}" loading="eager" fetchpriority="high" decoding="async"></span>
+          <span class="landing-feature-caption"><strong id="landing-feature-title">{{ landing_feature.title }}</strong><span id="landing-feature-meta">{{ landing_feature.meta }}</span></span>
+        </a>
       </div>
-      <div class="landing-pathways" aria-label="Explore artzy">
-        <button type="button" class="landing-pathway" data-view="artists"><strong>Artists</strong><small>Learn about artists, their backgrounds and how they work.</small><b>Explore artists →</b></button>
-        <button type="button" class="landing-pathway" data-view="learn"><strong>Learn about art</strong><small>Explore art history, materials, techniques and collecting.</small><b>Start learning →</b></button>
-        <button type="button" class="landing-pathway" data-view="discover"><strong>Marketplace</strong><small>Discover individual artworks and learn about each piece.</small><b>Browse artwork →</b></button>
-      </div>
+      <section class="landing-featured-section" aria-labelledby="landing-artworks-heading">
+        <div class="landing-section-heading"><h2 id="landing-artworks-heading">Explore selected artworks</h2><a href="/marketplace" data-view="discover">View all artworks <span aria-hidden="true">→</span></a></div>
+        <div class="landing-art-grid" id="landing-art-grid"></div>
+      </section>
+      <nav class="landing-pathways" aria-label="Explore artzy">
+        <a href="/artists" data-view="artists"><strong>Artists</strong><span>Learn about the people, influences and practices behind the work.</span><b>Explore artists →</b></a>
+        <a href="/learn" data-view="learn"><strong>Learn about art</strong><span>Explore art history, materials, techniques, display and collecting.</span><b>Start learning →</b></a>
+        <a href="/marketplace" data-view="discover"><strong>Marketplace</strong><span>Browse individual artworks and explore their details and acquisition options.</span><b>Browse artworks →</b></a>
+      </nav>
     </section>
 
-    <section class="page artists-page" id="artists-view" hidden aria-labelledby="artists-heading">
+    <section class="page artists-page" id="artists-view" {% if initial_view != 'artists' %}hidden{% endif %} aria-labelledby="artists-heading">
       <div class="artists-intro">
         <div><h1 id="artists-heading">Artists</h1><p>Discover artists working across Canada and learn about their background, influences and practice.</p></div>
       </div>
@@ -70,7 +76,7 @@
       <p class="empty-state" id="artist-empty" hidden>No artists match that search. Try another name, place or medium.</p>
     </section>
 
-    <section class="page discover-page" id="discover-view" hidden aria-labelledby="discover-heading">
+    <section class="page discover-page" id="discover-view" {% if initial_view != 'discover' %}hidden{% endif %} aria-labelledby="discover-heading">
       <div class="discover-intro">
         <div><h1 id="discover-heading">Marketplace</h1><p class="intro-copy">Explore individual artworks, compare their materials and scale, and open a work to learn more about it.</p></div>
       </div>
@@ -101,8 +107,8 @@
       <p class="empty-state" id="catalogue-empty" hidden>No artwork matches those filters. Try widening your search.</p>
     </section>
 
-    <section class="page workspace-page" id="workspace-view" hidden aria-labelledby="studio-heading">
-      <div class="studio-back-row"><button type="button" class="back-link" id="back-discover">← Back to Marketplace</button></div>
+    <section class="page workspace-page" id="workspace-view" {% if initial_view != 'workspace' %}hidden{% endif %} aria-labelledby="studio-heading">
+      <div class="studio-back-row"><a class="back-link" id="back-discover" href="/marketplace" data-view="discover">← Back to Marketplace</a></div>
       <header class="workspace-topline">
         <div class="workspace-title-block"><h1 id="studio-heading">Art Studio</h1><h2 class="selected-work-title" id="workspace-heading">Select an artwork</h2><p id="workspace-artist"></p></div>
         <div class="workspace-header-actions">
@@ -155,7 +161,7 @@
       </div>
     </section>
 
-    <section class="page learn-page" id="learn-view" hidden aria-labelledby="learn-heading">
+    <section class="page learn-page" id="learn-view" {% if initial_view != 'learn' %}hidden{% endif %} aria-labelledby="learn-heading">
       <div class="learn-intro"><h1 id="learn-heading">Learn about art</h1></div>
       <form id="learn-search-form" class="learn-search" role="search"><label class="visually-hidden" for="learn-search-input">Search art history, materials, techniques or collecting</label><input id="learn-search-input" type="search" placeholder="Search art history, materials, techniques or collecting…"><button type="submit" class="button primary">Search</button></form>
       <article class="learn-article-panel" id="learn-article" aria-live="polite" hidden></article>
@@ -163,7 +169,7 @@
       <p class="learn-results-status visually-hidden" id="learn-results-status" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="page collection-page" id="collection-view" hidden aria-labelledby="collection-heading">
+    <section class="page collection-page" id="collection-view" {% if initial_view != 'collection' %}hidden{% endif %} aria-labelledby="collection-heading">
       <div class="section-title"><div><h1 id="collection-heading">My collection</h1><p>Artwork you have saved using the heart button.</p></div></div>
       <div class="art-grid" id="collection-grid"></div>
       <div class="collection-empty empty-state" id="collection-empty"><p>Your collection is empty. Save an artwork with the heart button to keep it here.</p><button type="button" class="button primary" id="collection-browse">Explore the marketplace</button></div>
@@ -231,6 +237,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261230-learning-chat-wide-v6"></script>
+  <script type="module" src="/static/js/main.js?v=20261230-artwork-images-v9"></script>
 </body>
 </html>

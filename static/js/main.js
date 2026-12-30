@@ -21,7 +21,7 @@ const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => 
 let currentCatalogue = [...REFERENCE_ARTWORKS];
 let currentArtwork = null;
 let acquisitionMode = 'rent_3mo';
-let activeView = 'artists';
+let activeView = 'landing';
 const SESSION_CHAT_KEY = 'artzy.v1.session-chat';
 const SESSION_ARTWORK_KEY = 'artzy.v1.session-artwork';
 function readSessionChatHistory() {
@@ -230,33 +230,72 @@ function setPreferences(preferences = getPreferences()) {
   $$('.text-size button[data-scale]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scale === preferences.scale)));
 }
 
-function renderLandingArtwork() {
-  const target = $('#landing-artwork');
-  const artwork = REFERENCE_ARTWORKS.find((item) => item.id === 'saatchi-canadian-prairie') || REFERENCE_ARTWORKS[0];
-  const imageUrl = sanitizeArtworkImageUrl(artwork?.imageUrl || '');
-  if (!target || !artwork || !imageUrl) return;
-  target.innerHTML = `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artwork.artist)}" loading="eager" referrerpolicy="no-referrer"><figcaption><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML(artwork.artist)} · ${escapeHTML(artwork.medium || '')}</span></figcaption>`;
-}
+const VIEW_PATHS = {landing:'/',artists:'/artists',learn:'/learn',discover:'/marketplace',collection:'/collection'};
 
-function setView(view) {
+function setView(view, {historyMode = 'push'} = {}) {
+  const allowed = new Set(['landing','artists','learn','discover','collection','workspace']);
+  if (!allowed.has(view)) view = 'landing';
   activeView = view;
-  $('#home-view').hidden = view !== 'home';
+  const path = view === 'workspace' && currentArtwork?.id
+    ? `/artwork/${encodeURIComponent(currentArtwork.id)}`
+    : (VIEW_PATHS[view] || '/');
+  if (historyMode === 'push' && window.location.pathname !== path) window.history.pushState({view}, '', path);
+  else if (historyMode === 'replace' && window.location.pathname !== path) window.history.replaceState({view}, '', path);
+
+  $('#landing-view').hidden = view !== 'landing';
   $('#artists-view').hidden = view !== 'artists';
   $('#discover-view').hidden = view !== 'discover';
   $('#workspace-view').hidden = view !== 'workspace';
   $('#collection-view').hidden = view !== 'collection';
   $('#learn-view').hidden = view !== 'learn';
   const navView = view === 'workspace' ? 'discover' : view;
-  $$('.nav-link').forEach((button) => {
-    const current = button.dataset.view === navView;
-    button.classList.toggle('is-active', current);
-    if (current) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
+  $$('.nav-link').forEach((link) => {
+    const current = link.dataset.view === navView;
+    link.classList.toggle('is-active', current);
+    if (current) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
   });
+  if (view === 'landing') renderLandingPage();
   if (view === 'artists') renderArtists($('#artist-search-input')?.value || '');
   if (view === 'collection') renderCollection();
   if (view === 'learn') renderLearnPage();
   window.scrollTo({ top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
+
+function routeFromLocation() {
+  const path = window.location.pathname;
+  const artworkMatch = path.match(/^\/artwork\/([^/]+)\/?$/);
+  if (artworkMatch) {
+    let artworkId = '';
+    try { artworkId = decodeURIComponent(artworkMatch[1]); } catch { artworkId = ''; }
+    return {view:'workspace',artworkId};
+  }
+  const routes = {'/':'landing','/marketplace':'discover','/artists':'artists','/learn':'learn','/collection':'collection'};
+  return {view:routes[path.replace(/\/$/,'') || '/'] || 'discover',artworkId:''};
+}
+
+function restoreLocation() {
+  const route = routeFromLocation();
+  if (route.view === 'workspace' && route.artworkId) {
+    const artwork = findArtwork(route.artworkId);
+    if (artwork) {
+      selectArtwork(route.artworkId,{navigate:false});
+      setView('workspace',{historyMode:'none'});
+      return;
+    }
+    showToast('That artwork could not be found. Showing the Marketplace instead.');
+    setView('discover',{historyMode:'replace'});
+    return;
+  }
+  setView(route.view,{historyMode:'none'});
+}
+
+function setViewFromControl(event) {
+  const control = event.currentTarget;
+  if (control instanceof HTMLAnchorElement) event.preventDefault();
+  setView(control.dataset.view);
+}
+
+window.addEventListener('popstate', restoreLocation);
 
 function isArtworkFavourite(id) {
   return getCollection().some((item) => (typeof item === 'string' ? item : item?.id) === id);
@@ -277,11 +316,12 @@ function getCardHtml(artwork, actionLabel = 'Explore this artwork') {
   const price = Number.isFinite(artwork.priceCAD)
     ? `<span class="card-price">CA$${artwork.priceCAD.toLocaleString('en-CA')}</span>`
     : '<span class="card-price">Price on listing</span>';
+  const fallbackUrl = sanitizeArtworkImageUrl(artwork.imageFallbackUrl || '');
   return `<article class="art-card">
-    <button type="button" class="art-card-main" data-artwork="${escapeHTML(artwork.id)}" aria-label="${escapeHTML(actionLabel)}: ${escapeHTML(artwork.title)} by ${escapeHTML(artist)}">
-      <span class="art-image ${imageUrl ? 'has-image' : 'image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
+    <a class="art-card-main" href="/artwork/${encodeURIComponent(artwork.id)}" data-artwork="${escapeHTML(artwork.id)}" aria-label="${escapeHTML(actionLabel)}: ${escapeHTML(artwork.title)} by ${escapeHTML(artist)}">
+      <span class="art-image ${imageUrl ? 'has-image' : 'image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrl ? ` data-fallback-src="${escapeHTML(fallbackUrl)}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" decoding="async">` : ''}</span>
       <span class="art-card-copy"><strong class="art-title">${escapeHTML(artwork.title)}</strong><span class="art-artist">${escapeHTML(artist)}</span>${metadata ? `<span class="card-meta">${escapeHTML(metadata)}</span>` : ''}<span class="art-card-bottom">${price}<span class="card-open-label">Explore artwork →</span></span></span>
-    </button>
+    </a>
     ${favouriteButtonHtml(artwork)}
   </article>`;
 }
@@ -301,7 +341,8 @@ function renderArtists(query = '') {
   grid.innerHTML = results.map((artist) => {
     const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
     const imageUrl = sanitizeArtworkImageUrl(artwork?.imageUrl || '');
-    const image = imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" referrerpolicy="no-referrer">` : '';
+    const fallbackUrl = sanitizeArtworkImageUrl(artwork?.imageFallbackUrl || '');
+    const image = imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrl ? ` data-fallback-src="${escapeHTML(fallbackUrl)}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" decoding="async">` : '';
     const caption = artwork ? `<span class="artist-image-label"><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML([artwork.medium, artwork.yearCreated].filter(Boolean).join(' · '))}</span></span>` : '';
     const introduction = artist.introduction || 'A background statement has not been supplied for this artist.';
     const materials = artist.learning || 'Material and process details have not been supplied for this artist.';
@@ -357,6 +398,30 @@ function renderCatalogue(records, live = false) {
   $('#catalogue-note').textContent = sourceErrors.length ? `${sourceErrors.length} connected source${sourceErrors.length === 1 ? '' : 's'} unavailable` : '';
 }
 
+function renderLandingPage() {
+  const feature = REFERENCE_ARTWORKS.find((item) => item.id === 'saatchi-rapids') || REFERENCE_ARTWORKS[0];
+  const image = $('#landing-feature-image');
+  const link = $('#landing-featured-work');
+  if (feature && image && link) {
+    const imageUrl = sanitizeArtworkImageUrl(feature.imageUrl);
+    image.alt = `${feature.title} by ${feature.artist}`;
+    image.hidden = !imageUrl;
+    image.dataset.fallbackSrc = sanitizeArtworkImageUrl(feature.imageFallbackUrl || '');
+    image.dataset.fallbackTried = 'false';
+    if (imageUrl && image.src !== imageUrl) image.src = imageUrl;
+    link.href = `/artwork/${encodeURIComponent(feature.id)}`;
+    link.dataset.artwork = feature.id;
+    $('#landing-feature-title').textContent = feature.title;
+    $('#landing-feature-meta').textContent = [feature.artist, feature.medium, feature.yearCreated].filter(Boolean).join(' · ');
+    link.setAttribute('aria-label', `Explore ${feature.title} by ${feature.artist}`);
+  }
+  const grid = $('#landing-art-grid');
+  if (grid) {
+    const featured = REFERENCE_ARTWORKS.filter((item) => item.id !== feature?.id).slice(0, 3);
+    grid.innerHTML = featured.map((item) => getCardHtml(item)).join('');
+  }
+}
+
 function filtersFromForm() {
   return {
     q:$('#search-input').value.trim(),
@@ -410,7 +475,7 @@ function selectArtwork(id, {navigate = true} = {}) {
   const imageFrame = $('#workspace-heading-image');
   const image = $('#workspace-heading-artwork-image');
   imageFrame.classList.toggle('has-image', Boolean(imageUrl));
-  if (imageUrl) { image.src = imageUrl; image.referrerPolicy = 'no-referrer'; image.hidden = false; }
+  if (imageUrl) { image.src = imageUrl; image.hidden = false; image.dataset.fallbackSrc = sanitizeArtworkImageUrl(artwork.imageFallbackUrl || ''); image.dataset.fallbackTried = 'false'; }
   else { image.removeAttribute('src'); image.hidden = true; }
   $$('[data-acquisition]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.acquisition === acquisitionMode)));
   updatePriceBreakdown();
@@ -495,7 +560,7 @@ function updateStudioFavourite(artwork = currentArtwork) {
 
 function appendMessage(role, text, resultCards = []) {
   const paragraphs = [];
-  const feeds = [$('#conversation'), $('#global-conversation')].filter(Boolean);
+  const feeds = [$('#global-conversation')].filter(Boolean);
   feeds.forEach((feed) => {
     const wrapper = document.createElement('div');
     wrapper.className = `message ${role === 'user' ? 'user-message' : 'assistant-message'}`;
@@ -613,6 +678,7 @@ function toggleFavourite(id) {
     showToast('Saved to your collection.');
   }
   renderCatalogue(currentCatalogue, false);
+  renderLandingPage();
   if (activeView === 'collection') renderCollection();
   if (currentArtwork?.id === id) updateStudioFavourite(currentArtwork);
 }
@@ -821,7 +887,7 @@ function getLearnTopics(query = '') {
         if (headings.includes(term)) score += 3;
         if (body.includes(term)) score += 1;
       });
-      const matchedSection = (guide.sections || []).find((section) => terms.length && terms.every((term) => `${section.heading} ${section.text}`.toLocaleLowerCase().includes(term));
+      const matchedSection = (guide.sections || []).find((section) => terms.length && terms.every((term) => `${section.heading} ${section.text}`.toLocaleLowerCase().includes(term)));
       const excerpt = matchedSection?.text || guide.summary;
       return {...item,score,matches,excerpt};
     })
@@ -1088,8 +1154,7 @@ function storeFramingQuoteInAcquisition(result, artwork) {
 
 
 // Main navigation and destination shortcuts.
-$$('[data-view]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.view)));
-$('[data-home-link]').addEventListener('click', (event) => { event.preventDefault(); setView('home'); });
+$$('[data-view]').forEach((control) => control.addEventListener('click', setViewFromControl));
 $('#collection-browse').addEventListener('click', () => setView('discover'));
 $('#artist-search-form').addEventListener('submit', (event) => { event.preventDefault(); renderArtists($('#artist-search-input').value); });
 $('#artist-search-input').addEventListener('input', (event) => renderArtists(event.target.value));
@@ -1109,11 +1174,18 @@ $('#filters-toggle').addEventListener('click', () => {
 });
 $('#filters-panel').addEventListener('submit', async (event) => { event.preventDefault(); currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); });
 $('#filters-panel').addEventListener('reset', () => setTimeout(async () => { currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); }, 0));
-$('#art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
-$('#conversation').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
+$('#art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); } });
+$('#landing-featured-work').addEventListener('click', (event) => { const card = event.currentTarget; if (card?.dataset.artwork) { event.preventDefault(); selectArtwork(card.dataset.artwork); } });
+$('#landing-art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); } });
 document.addEventListener('error', (event) => {
   const image = event.target;
-  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, .landing-image img, #workspace-heading-artwork-image, #selected-art-image')) return;
+  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, #workspace-heading-artwork-image, #selected-art-image, #landing-feature-image')) return;
+  const fallback = sanitizeArtworkImageUrl(image.dataset.fallbackSrc || '');
+  if (fallback && image.dataset.fallbackTried !== 'true' && image.src !== fallback) {
+    image.dataset.fallbackTried = 'true';
+    image.src = fallback;
+    return;
+  }
   const frame = image.parentElement;
   image.hidden = true;
   image.removeAttribute('src');
@@ -1126,9 +1198,8 @@ $('#collection-grid').addEventListener('click', (event) => {
   const favourite = event.target.closest('[data-favourite]');
   if (favourite) { toggleFavourite(favourite.dataset.favourite); return; }
   const card = event.target.closest('[data-artwork]');
-  if (card) selectArtwork(card.dataset.artwork);
+  if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); }
 });
-$('#back-discover').addEventListener('click', () => setView('discover'));
 
 // Display preferences.
 $$('.pref-group button[data-theme]').forEach((button) => button.addEventListener('click', () => {
@@ -1342,14 +1413,17 @@ setPreferences();
 populateProviderForm();
 $('#assistant-provider-settings').open = false;
 renderArtists();
-renderLandingArtwork();
+renderLandingPage();
 renderCatalogue(currentCatalogue, false);
 renderCollection();
 updateFramingServiceAvailability();
 renderGalleryRequests();
-setView('home');
-const restoredArtworkId = readSessionArtworkId();
-if (restoredArtworkId) selectArtwork(restoredArtworkId, {navigate:false});
+restoreLocation();
+const routeOnLoad = routeFromLocation();
+if (routeOnLoad.view !== 'workspace') {
+  const restoredArtworkId = readSessionArtworkId();
+  if (restoredArtworkId) currentArtwork = findArtwork(restoredArtworkId);
+}
 renderSavedSessionConversation();
 renderLearnPage();
 setAssistantOpen(false, {focus:false});

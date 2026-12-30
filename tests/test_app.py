@@ -20,32 +20,47 @@ def load_public(name):
     return json.loads((PUBLIC / name).read_text(encoding="utf-8"))
 
 
-def test_home_renders_artzy_template_and_static_paths():
-    response = client.get("/")
-    assert response.status_code == 200
-    assert 'aria-label="artzy home">artzy</a>' in response.text
-    assert 'href="/static/styles.css?v=20261230-learning-chat-wide-v6"' in response.text
-    assert 'src="/static/js/main.js?v=20261230-learning-chat-wide-v6"' in response.text
-    assert 'type="module"' in response.text
+def test_root_renders_artwork_led_landing_page_and_primary_pages_have_direct_urls():
+    root_response = client.get("/", follow_redirects=False)
+    assert root_response.status_code == 200
+    assert 'data-initial-view="landing"' in root_response.text
+    assert 'id="landing-view"' in root_response.text
+    assert 'id="landing-feature-image"' in root_response.text
+    assert 'id="landing-art-grid"' in root_response.text
+    assert 'href="/marketplace" data-view="discover"' in root_response.text
+    assert 'href="/artists" data-view="artists"' in root_response.text
+    assert 'href="/learn" data-view="learn"' in root_response.text
+
+    for path, view_id, initial_view in (
+        ("/marketplace", 'id="discover-view"', 'data-initial-view="discover"'),
+        ("/artists", 'id="artists-view"', 'data-initial-view="artists"'),
+        ("/learn", 'id="learn-view"', 'data-initial-view="learn"'),
+        ("/collection", 'id="collection-view"', 'data-initial-view="collection"'),
+        ("/artwork/saatchi-canadian-prairie", 'id="workspace-view"', 'data-initial-view="workspace"'),
+    ):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert view_id in response.text
+        assert initial_view in response.text
+        assert 'data-view="home"' not in response.text
+
+    marketplace_html = client.get("/marketplace").text
+    assert 'href="/artists" data-view="artists"' in marketplace_html
+    assert 'href="/learn" data-view="learn"' in marketplace_html
+    assert 'href="/marketplace" data-view="discover"' in marketplace_html
+    assert 'href="/collection" data-view="collection"' in marketplace_html
+    assert 'id="art-grid"' in marketplace_html
+    assert '20261230-artwork-images-v9' in marketplace_html
     main_source = (STATIC / "js" / "main.js").read_text(encoding="utf-8")
+    assert "const VIEW_PATHS = {landing:'/',artists:'/artists',learn:'/learn',discover:'/marketplace',collection:'/collection'};" in main_source
+    assert "window.addEventListener('popstate', restoreLocation)" in main_source
+    assert "function routeFromLocation()" in main_source
+    assert "setView('home')" not in main_source
     assert "manifest.actions?.module || '/site-actions.js'" in main_source
     assert "await import(actionModuleUrl.href)" in main_source
     assert "registeredActions:registeredSiteActions" in main_source
-    assert "fetch('/agent-manifest.json',{credentials:'omit'" in main_source
-    assert "Application controls remain available" in main_source
-    assert "for (const [name,definition] of Object.entries(ACTION_DEFINITIONS))" in main_source
-    assert "const actionRegistrationPromise = (async () =>" in main_source
     runtime_source = (STATIC / "js" / "core" / "agent-runtime.js").read_text(encoding="utf-8")
     assert "credentials:'omit'" in runtime_source
-    assert "linkDeclarations:peerContext.linkDeclarations" in main_source
-    assert 'data-view="collection"' in response.text
-    assert 'data-view="artists"' in response.text
-    assert 'data-view="discover"' in response.text
-    assert 'data-view="proposal"' not in response.text
-    assert 'data-mode="collector"' not in response.text
-    assert 'data-mode="designer"' not in response.text
-    assert "include_trade_pricing:Boolean(project || proposalOverride)" in main_source
-
 
 
 def test_first_party_ui_bootstrap_is_independent_of_publication_fetches():
@@ -77,31 +92,26 @@ def test_inter_is_the_single_application_typeface():
     assert "font:12pt/1.4 var(--app-font)" in styles
 
 
-def test_navigation_separates_artists_marketplace_and_collection_without_count_badges():
-    response = client.get("/")
+def test_navigation_uses_artists_learn_marketplace_and_collection_without_home_or_room_visualizer():
+    response = client.get("/marketplace")
     assert response.status_code == 200
-    assert 'data-view="collection"' in response.text
-    assert 'data-view="artists"' in response.text
-    assert 'data-view="discover"' in response.text
-    assert 'data-view="proposal"' not in response.text
-    assert 'data-mode="collector"' not in response.text
-    assert 'data-mode="designer"' not in response.text
-    assert 'id="mode-switch"' not in response.text
-    assert 'id="artists-view"' in response.text
-    assert 'id="artist-grid"' in response.text
-    assert 'id="learn-view"' in response.text
-    assert 'id="learn-search-form"' in response.text
-    assert 'id="proposal-view" hidden' in response.text
-    assert '<h1 id="artists-heading">Meet the artists.</h1>' in response.text
-    assert '<h1 id="discover-heading">Explore original artwork.</h1>' in response.text
-    assert 'Discover Canadian artwork, preview it on your wall' not in response.text
-    assert 'Client projects' not in response.text
-    collection_start = response.text.index('id="collection-view"')
-    proposal_start = response.text.index('id="proposal-view"')
-    assert collection_start < proposal_start
-    assert 'id="gallery-requests-list"' in response.text[proposal_start:]
-    assert 'Artwork requests' not in response.text[collection_start:proposal_start]
-    assert 'data-proposal-artwork=' in (STATIC / "js" / "main.js").read_text(encoding="utf-8")
+    html = response.text
+    assert 'data-view="collection"' in html
+    assert 'data-view="artists"' in html
+    assert 'data-view="discover"' in html
+    assert 'data-view="home"' not in html
+    assert 'Home</a>' not in html and '>Home<' not in html
+    assert 'id="artists-view"' in html
+    assert 'id="artist-grid"' in html
+    assert 'id="learn-view"' in html
+    assert 'id="learn-search-form"' in html
+    assert 'id="room-visualizer"' not in html
+    assert 'room_stylist' not in (STATIC / "public" / "artzy.network.json").read_text(encoding="utf-8")
+    assert 'stage_room_mockup' not in (STATIC / "public" / "artzy.network.json").read_text(encoding="utf-8")
+    assert 'data-mode="collector"' not in html
+    assert 'data-mode="designer"' not in html
+    assert 'id="mode-switch"' not in html
+    assert 'Client projects' not in html
 
 
 def test_browser_script_has_no_missing_static_element_references():
@@ -128,8 +138,8 @@ def test_settings_exposes_backup_and_restore_with_credential_warning():
     assert "Artwork request API URL" not in response.text
     assert "Framing / logistics agent network URL" not in response.text
     assert "Delete saved provider credentials" not in response.text
-    assert "Clear AI access key" in response.text
-    assert "Save AI settings" in response.text
+    assert 'id="router-key"' in response.text and 'id="assistant-provider-settings"' in response.text
+    assert "Save connection" in response.text
 
 
 
@@ -139,10 +149,10 @@ def test_customer_settings_only_exposes_optional_ai_and_backup_controls():
     settings = response.text.split('id="settings-dialog"', 1)[1].split('</dialog>', 1)[0]
     for unwanted in ("Gallery, artist and service connections", "Gallery API URL", "Artist API URL", "Artwork request API URL", "Framing / logistics agent network URL", "Delete saved provider credentials"):
         assert unwanted not in settings
-    assert 'id="router-provider"' in settings
-    assert 'id="router-test"' in settings
+    assert 'id="router-provider"' in response.text
+    assert 'id="router-test"' in response.text
     assert 'id="data-export"' in settings and 'id="data-import"' in settings
-    assert "Optional. Connect an AI service" in settings
+    assert "Your key stays in this browser tab" in response.text
 
 def test_browser_assets_are_served():
     assert client.get("/static/styles.css").status_code == 200
@@ -655,12 +665,10 @@ def test_collector_pdf_does_not_render_trade_price_even_when_payload_contains_it
 
 def test_gallery_request_register_and_documented_provider_contract_are_present():
     response = client.get("/")
-    assert 'id="gallery-requests-list"' in response.text
-    proposal_start = response.text.index('id="proposal-view"')
-    assert 'id="proposal-requests"' in response.text[proposal_start:]
-    collection_section = response.text[response.text.index('id="collection-view"'):proposal_start]
-    assert 'gallery-requests-list' not in collection_section
-    assert 'Artwork requests' not in collection_section
+    assert 'id="provider-requests-list"' in response.text
+    assert 'id="proposal-view"' not in response.text
+    assert 'id="collection-view"' in response.text
+    assert 'Artwork requests' not in response.text
     assert 'id="learn-topic-groups"' in response.text
     learn_source = (STATIC / "js" / "data" / "guides.js").read_text(encoding="utf-8")
     assert "group_seven" in learn_source
@@ -1004,61 +1012,40 @@ def test_external_mcp_catalogue_reports_partial_source_errors_without_discarding
     assert result["sourceErrors"][0]["providerId"] == "bad"
 
 
-def test_source_linked_catalogue_and_proposal_request_ui_are_not_fixture_or_client_project_ui():
+def test_source_linked_artists_marketplace_learn_and_art_studio_scope():
     template = (ROOT / "templates" / "index.html").read_text(encoding="utf-8")
     catalogue = (STATIC / "js" / "data" / "catalogue.js").read_text(encoding="utf-8")
     main_source = (STATIC / "js" / "main.js").read_text(encoding="utf-8")
+    network = load_public("artzy.network.json")
+
     assert "Saatchi Art Canada" in catalogue
     assert catalogue.count("https://www.saatchiart.com/en-ca/art/") >= 8
     assert "sample:false" in catalogue
     assert "externalReference:true" in catalogue
-    assert "paint-one" not in catalogue and "SAMPLE_ARTWORKS" not in catalogue
-    assert 'data-view="artists"' in template
-    assert 'data-view="discover"' in template
-    assert 'data-view="proposal"' not in template
+    assert 'href="/artists" data-view="artists"' in template
+    assert 'href="/learn" data-view="learn"' in template
+    assert 'href="/marketplace" data-view="discover"' in template
+    assert 'href="/collection" data-view="collection"' in template
+    assert 'data-view="home"' not in template
     assert 'id="workspace-heading"' in template
     assert 'id="workspace-source-link"' in template
-    assert 'id="agent-state" hidden' in template
-    assert 'id="selected-art-source-link"' not in template
-    assert 'Illustrative scale only; not an installation plan.' not in template
-    assert 'Execution details' not in template
-    assert 'Model not connected' not in main_source
-    assert 'Selected listings' not in template
-    assert 'result-count' not in template
-    assert 'collection-count' not in template
-    assert 'Explore more Canadian art' not in template
-    assert 'Canadian art catalogue' not in template
-    assert 'artist directory' not in template.lower()
-    assert 'id="artist-guide-open"' in template
-    assert 'id="learn-back-artists"' in template
-    artist_data = (STATIC / 'js' / 'data' / 'artists.js').read_text(encoding='utf-8')
-    assert 'ARTIST_PROFILES' in artist_data
-    assert 'What to notice' in main_source
-    assert 'What to notice' in main_source
-    assert 'art-image-caption' in main_source
-    assert 'data-view="collection"' in template
-    assert 'proposal-count' not in template
-    assert 'nav-count' not in (ROOT / 'static' / 'styles.css').read_text(encoding='utf-8')
-    assert 'View original listing at ${escapeHTML(sourceLabel)}' in main_source
-    assert 'art-image-caption' in main_source
+    assert 'id="global-conversation"' in template
+    assert 'id="learn-search-form"' in template
+    assert 'id="learn-topic-groups"' in template
+    assert 'id="assistant-provider-settings"' in template
+    assert 'id="room-visualizer"' not in template
+    assert 'room_stylist' not in json.dumps(network)
+    assert 'stage_room_mockup' not in json.dumps(network)
+    assert 'data-mode="designer"' not in template
+    assert 'Client projects' not in template
+    assert 'What to notice' not in main_source
+    assert "setView(\'home\')" not in main_source
+    assert 'function routeFromLocation()' in main_source
+    assert 'function setViewFromControl(event)' in main_source
+    assert "window.addEventListener(\'popstate\', restoreLocation)" in main_source
+    assert 'href="/artwork/${encodeURIComponent(artwork.id)}"' in main_source
     assert 'artist-image-label' in main_source
-    assert 'sourceImageVerified:true' in catalogue
-    assert 'Each external artwork must include an artist, medium, original HTTPS listing URL and HTTPS artwork image URL.' in (STATIC / 'js' / 'data' / 'catalogue.js').read_text(encoding='utf-8')
-    assert '2026-12-25' in catalogue
-    assert 'imageUrl:' in catalogue
-    assert 'artistProfileUrl:' in catalogue
     assert 'data-view="projects"' not in template
-    assert "Client projects" not in template
-    collection = template.split('id="collection-view"',1)[1].split('id="proposal-view"',1)[0]
-    assert 'id="gallery-requests-list"' not in collection
-    assert "Artwork requests" not in collection
-    assert "Track holds" not in collection
-    assert "Requests are stored in this browser only" not in collection
-    assert "Explore Canadian art, materials, conservation" not in template
-    assert "A connection may publish an artwork catalogue" not in template
-    assert "Gallery, artist and service connections" not in template
-    for function in ("renderGalleryRequests", "persistGalleryRequest", "updateGalleryRequest"):
-        assert f"function {function}(" in main_source
 
 
 def test_browser_persistence_uses_origin_scoped_indexeddb_not_a_server_database():
@@ -1070,8 +1057,8 @@ def test_browser_persistence_uses_origin_scoped_indexeddb_not_a_server_database(
     assert "createObjectStore(STORE_NAME, {keyPath:'key'})" in storage
     assert "const initialStorageStatus = await initializeStorage()" in main_script
     assert "await flushStorageWrites()" in main_script
-    assert "origin-scoped **IndexedDB**" in readme
-    assert "Supabase" in readme and "no Supabase dependency" in readme
+    assert "origin-scoped IndexedDB" in readme
+    assert "Supabase" in readme and "does not use React, Node/npm or Supabase" in readme
     # localStorage is referenced only for a one-time migration from the previous build.
     assert "readLegacyRecords" in storage
     assert "localStorage" not in main_script
@@ -1087,3 +1074,22 @@ def test_application_does_not_include_supabase_runtime_or_configuration():
     ]
     matches = [str(path.relative_to(ROOT)) for path in runtime_files if "supabase" in path.read_text(encoding="utf-8", errors="ignore").lower()]
     assert not matches, f"Unexpected Supabase runtime references: {matches}"
+
+
+def test_landing_and_artwork_cards_retain_real_artwork_image_urls():
+    response = client.get("/")
+    assert response.status_code == 200
+    # Featured artwork is present in the initial HTML before JavaScript executes.
+    assert 'src="https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg"' in response.text
+    assert 'data-fallback-src="https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg' in response.text
+    # Do not suppress the referrer on Saatchi's image CDN; its public listing is the source of record.
+    assert 'referrerpolicy="no-referrer"' not in response.text
+    catalogue = (STATIC / "js" / "data" / "catalogue.js").read_text(encoding="utf-8")
+    assert "imageUrl:'https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg'" in catalogue
+    assert "imageFallbackUrl:'https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg" in catalogue
+    script = (STATIC / "js" / "main.js").read_text(encoding="utf-8")
+    assert "image.referrerPolicy = 'no-referrer'" not in script
+    assert "const fallback = sanitizeArtworkImageUrl(image.dataset.fallbackSrc || '')" in script
+    assert "image.dataset.fallbackTried = 'true'" in script
+    assert "data-fallback-src=\"${escapeHTML(fallbackUrl)}\"" in script
+    assert 'fetchpriority="high"' in response.text

@@ -7,3 +7,5 @@
 - No separate Canadian art catalogue, marketplace and artist directory promotion blocks are used. Those are duplicate ways of discovering the same supply, not distinct customer jobs.
 - Artzy blue is #08679F, with #064C75 for deeper emphasis and #EAF4FA for soft surfaces.
 - No numbered nav badges or selected-listing counts are shown.
+
+- The root URL opens an artwork-led landing page with a featured source-linked work and pathways to Artists, Learn about art and Marketplace. The brand links to `/`; there is no separate Home navigation item.
