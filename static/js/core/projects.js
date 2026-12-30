@@ -33,7 +33,6 @@ export function ensureProjectAlternatives(project) {
     changed = true;
   }
   project.items = active.items;
-  if (!Array.isArray(project.roomLayouts)) { project.roomLayouts = []; changed = true; }
   return {project,changed};
 }
 
@@ -129,16 +128,6 @@ export function getOrCreateProposalRecord(projects, { create = true } = {}) {
       proposal.items.push(item);
       seen.add(key);
       changed = true;
-    }
-    if (Array.isArray(legacy.roomLayouts)) {
-      const layouts = new Set((proposal.roomLayouts || []).map((layout) => layout.id));
-      for (const layout of legacy.roomLayouts) {
-        if (layout?.id && !layouts.has(layout.id)) {
-          proposal.roomLayouts.push(layout);
-          layouts.add(layout.id);
-          changed = true;
-        }
-      }
     }
   }
   syncActiveProposal(proposal);

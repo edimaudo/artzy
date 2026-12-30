@@ -24,8 +24,8 @@ def test_home_renders_artzy_template_and_static_paths():
     response = client.get("/")
     assert response.status_code == 200
     assert 'aria-label="artzy home">artzy</a>' in response.text
-    assert 'href="/static/styles.css?v=20261225-artists-marketplace-rework"' in response.text
-    assert 'src="/static/js/main.js?v=20261225-artists-marketplace-rework"' in response.text
+    assert 'href="/static/styles.css?v=20261230-learning-chat-wide-v6"' in response.text
+    assert 'src="/static/js/main.js?v=20261230-learning-chat-wide-v6"' in response.text
     assert 'type="module"' in response.text
     main_source = (STATIC / "js" / "main.js").read_text(encoding="utf-8")
     assert "manifest.actions?.module || '/site-actions.js'" in main_source
@@ -203,10 +203,10 @@ def test_network_is_portable_and_does_not_encode_site_actions_as_agents():
     network = load_public("artzy.network.json")
     agents = {agent["name"]: agent for agent in network["tools"]}
     assert list(agents)[0] == "gallery_curator"
-    assert set(agents) == {"gallery_curator", "art_historian_educator", "room_stylist"}
+    assert set(agents) == {"gallery_curator", "art_historian_educator"}
     assert network["llm_config"]["model_name"] == "alibaba/qwen3.8-flash"
     curator_tools = agents["gallery_curator"]["tools"]
-    assert {item for item in curator_tools if isinstance(item, str)} == {"art_historian_educator", "room_stylist", "framing_logistics_network"}
+    assert {item for item in curator_tools if isinstance(item, str)} == {"art_historian_educator", "framing_logistics_network"}
     curator_mcp = next(item for item in curator_tools if isinstance(item, dict))
     assert curator_mcp["url"] == "https://artzy-agent-mcp.invalid/api/mcp"
     assert curator_mcp["tools"] == ["search_local_artworks"]
@@ -292,7 +292,7 @@ def test_standard_site_action_module_is_served_and_registers_local_only_actions(
     assert "actions.register({" in response.text
     assert "timeoutMs:context.timeoutMs" in response.text
     for action in (
-        "search_local_artworks", "get_art_collecting_guide", "stage_room_mockup",
+        "search_local_artworks", "get_art_collecting_guide",
         "add_to_proposal_or_cart", "confirm_artwork_hold"
     ):
         assert action in (STATIC / "js" / "core" / "actions.js").read_text(encoding="utf-8")

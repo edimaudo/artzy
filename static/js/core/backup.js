@@ -142,28 +142,7 @@ function cleanProject(value, origin) {
     project.alternatives = alternatives;
     project.activeAlternativeId = activeAlternativeId;
   }
-  project.roomLayouts = Array.isArray(value.roomLayouts) ? value.roomLayouts.slice(0,10).filter((layout) => isRecord(layout) && textValue(layout.id,160) && textValue(layout.name,60) && isRecord(layout.room)).map((layout) => ({
-    id:textValue(layout.id,160),name:textValue(layout.name,60),savedAt:safeDate(layout.savedAt),
-    room:cleanRoom(layout.room,origin),
-    artworkSnapshots:isRecord(layout.artworkSnapshots) ? Object.fromEntries(Object.entries(layout.artworkSnapshots).slice(0,5).map(([key,item]) => [textValue(key,160),cleanArtworkSnapshot(item,origin)]).filter(([key,item]) => key && item)) : {}
-  })) : [];
   return project;
-}
-
-function cleanRoom(value, origin, depth = 0) {
-  const room = isRecord(value) ? value : {};
-  const positions = isRecord(room.positions) ? Object.fromEntries(Object.entries(room.positions).slice(0,5).filter(([,pos]) => isRecord(pos) && Number.isFinite(pos.x) && Number.isFinite(pos.y)).map(([key,pos]) => [textValue(key,160),{x:Math.max(0,Math.min(100,pos.x)),y:Math.max(0,Math.min(100,pos.y))}])) : {};
-  const snapshots = isRecord(room.artworkSnapshots) ? Object.fromEntries(Object.entries(room.artworkSnapshots).slice(0,5).map(([key,item]) => [textValue(key,160),cleanArtworkSnapshot(item,origin)]).filter(([key,item]) => key && item)) : {};
-  return {
-    preset:['living','bedroom','dining','office'].includes(room.preset) ? room.preset : 'living',
-    wall:/^#[0-9a-fA-F]{6}$/.test(room.wall || '') ? room.wall : '#ded2c3',
-    scaleReference:['sofa','console','none'].includes(room.scaleReference) ? room.scaleReference : 'sofa',
-    artworkIds:Array.isArray(room.artworkIds) ? [...new Set(room.artworkIds.filter((id) => typeof id === 'string').map((id) => id.slice(0,160)))].slice(0,5) : [],
-    wallWidthFt:numericValue(room.wallWidthFt,3,40) ?? 12,
-    wallHeightFt:numericValue(room.wallHeightFt,2,20) ?? 8,
-    positions,savedLayouts:depth < 2 && Array.isArray(room.savedLayouts) ? room.savedLayouts.slice(0,10).filter((item) => isRecord(item) && textValue(item.id,160) && textValue(item.name,60) && isRecord(item.room)).map((item) => ({id:textValue(item.id,160),name:textValue(item.name,60),savedAt:safeDate(item.savedAt),room:cleanRoom(item.room,origin,depth + 1)})) : [],
-    artworkSnapshots:snapshots
-  };
 }
 
 function cleanGalleryRequest(value, origin) {
@@ -235,7 +214,6 @@ export function createArtzyBackup(data, exportedAt = new Date().toISOString()) {
       collection,
       projects,
       galleryRequests,
-      room:cleanRoom(data.room,origin),
       preferences:isRecord(data.preferences) ? {
         theme:['light','dark'].includes(data.preferences.theme) ? data.preferences.theme : 'light',
         scale:['small','medium','large'].includes(data.preferences.scale) ? data.preferences.scale : 'medium'
@@ -260,7 +238,7 @@ export function parseArtzyBackup(text, origin = 'https://artzy.invalid') {
     throw new TypeError('This is not a supported artzy backup file.');
   }
   const data = raw.data;
-  if (!Array.isArray(data.collection) || !Array.isArray(data.projects) || !Array.isArray(data.galleryRequests) || !isRecord(data.room)) {
+  if (!Array.isArray(data.collection) || !Array.isArray(data.projects) || !Array.isArray(data.galleryRequests)) {
     throw new TypeError('The backup is missing required artzy data sections.');
   }
   if (data.collection.length > 1000 || data.projects.length > 100 || data.galleryRequests.length > 100) throw new RangeError('The backup contains more records than artzy supports.');
@@ -271,5 +249,5 @@ export function parseArtzyBackup(text, origin = 'https://artzy.invalid') {
     theme:['light','dark'].includes(data.preferences.theme) ? data.preferences.theme : 'light',
     scale:['small','medium','large'].includes(data.preferences.scale) ? data.preferences.scale : 'medium'
   } : {theme:'light',scale:'medium'};
-  return {collection,projects,galleryRequests,room:cleanRoom(data.room,origin),preferences,settings:cleanSettings(data.settings,origin)};
+  return {collection,projects,galleryRequests,preferences,settings:cleanSettings(data.settings,origin)};
 }

@@ -26,7 +26,7 @@ TEMPLATES_DIR: Final[Path] = BASE_DIR / "templates"
 
 app = FastAPI(
     title="artzy",
-    description="Canadian art discovery, education, room visualization and acquisition studio.",
+    description="Canadian art discovery, art education, artist profiles and artwork acquisition studio.",
     version="0.1.0",
 )
 

@@ -1,7 +1,7 @@
 const generalDisclaimer = 'General learning information, not a condition assessment or conservation instruction for a specific object. Materials, age and condition vary. Ask the artist, gallery or a qualified conservator before cleaning, moving, repairing or reframing a work.';
 
 export const GUIDE_GROUPS = [
-  {title:'Art history',topics:[
+  {title:'History',topics:[
     {id:'canadian_art',label:'Canadian art history'},
     {id:'group_seven',label:'Group of Seven'},
     {id:'inuit_art',label:'Inuit art and Kinngait'},

@@ -1,14 +1,14 @@
 # Browser data backup
 
-artzy stores the visitor’s saved artworks, acquisition selection, room state and named room arrangements, artwork-provider request history, display preferences and non-secret connection settings in IndexedDB on the current browser origin. The JSON backup is a manual portability file; it does not create an account or sync data between devices.
+artzy stores the visitor’s saved artworks, acquisition selection, artwork-provider request history, display preferences and non-secret connection settings in IndexedDB on the current browser origin. The JSON backup is a manual portability file; it does not create an account or sync data between devices.
 
 ## Export
 
-Open Settings and choose **Export artzy backup**. The export includes: saved artworks; the current acquisition selection and its artwork snapshots; room visualizer state and saved arrangements; provider request history and receipts; display preferences; and non-secret provider connection settings. AI provider credentials are excluded.
+Open Settings and choose **Export artzy backup**. The export includes: saved artworks; the current acquisition selection and its artwork snapshots; provider request history and receipts; display preferences; and non-secret provider connection settings. AI provider credentials are excluded.
 
 ## Restore
 
-Open Settings, choose **Restore from backup**, and select an artzy JSON file. artzy validates the supported format, record counts, fields, dimensions, image URLs, quote arithmetic and provider endpoints before replacing the current browser data. Restore replaces the current collection, acquisition selection, room arrangements, request history, preferences and provider connections in this browser. AI provider credentials are cleared and must be entered again.
+Open Settings, choose **Restore from backup**, and select an artzy JSON file. artzy validates the supported format, record counts, fields, dimensions, image URLs, quote arithmetic and provider endpoints before replacing the current browser data. Restore replaces the current collection, acquisition selection, request history, preferences and provider connections in this browser. AI provider credentials are cleared and must be entered again.
 
 ## Data boundaries
 

@@ -95,7 +95,7 @@ def verify_public_deployment(base_url: str, *, client: httpx.Client | None = Non
         _require(export is not None and export.get("url") == f"{base}/artzy", "Manifest network export URL is not canonical for this deployment.")
         agent_names = {agent.get("name") for agent in network.get("tools", [])}
         _require(network.get("metadata", {}).get("name") == "artzy" and network.get("metadata", {}).get("front_man") == "gallery_curator", "Network metadata does not identify artzy and its front agent.")
-        _require("gallery_curator" in agent_names and "art_historian_educator" in agent_names and "room_stylist" in agent_names, "Published network is missing an expected agent.")
+        _require(agent_names == {"gallery_curator", "art_historian_educator"}, "Published network is missing an expected agent.")
         for agent in network["tools"]:
             for reference in agent.get("tools", []):
                 if isinstance(reference, dict) and reference.get("url", "").endswith("/api/mcp"):
@@ -157,7 +157,7 @@ def verify_public_deployment(base_url: str, *, client: httpx.Client | None = Non
         assert_server_info(tools, "tools/list")
         tool_names = {item.get("name") for item in tools.get("tools", [])}
         _require(REQUIRED_MCP_TOOLS.issubset(tool_names), "MCP tools/list is missing one of the published read-only capabilities.")
-        _require(not tool_names.intersection({"stage_room_mockup", "add_to_proposal_or_cart", "confirm_artwork_hold"}), "MCP exposes a first-party write or irreversible action.")
+        _require(not tool_names.intersection({"add_to_proposal_or_cart", "confirm_artwork_hold"}), "MCP exposes a first-party write or irreversible action.")
         checks.append("PASS  modern MCP discovery advertises compatible protocol versions and only the intended read-only capabilities")
 
         guide = _post_mcp(http, base, 3, "tools/call", {

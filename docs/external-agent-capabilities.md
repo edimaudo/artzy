@@ -37,7 +37,7 @@ The MCP endpoint is unauthenticated because it exposes only intentionally public
 
 The first-party artzy page registers the five website actions from `/site-actions.js`. Its own browser runtime exposes them to the agents running on the artzy page. Read actions execute directly; writes and irreversible actions retain the page's review/confirmation and receipt rules.
 
-The public MCP endpoint does **not** expose room writes, acquisition-selection writes, holds, rentals, purchase requests or consultations. Those operations change visitor-owned state or contact a commercial service, so they remain on artzy's owning origin and require its existing browser review, gallery configuration and authorization. Cross-origin transport for site-registered writes is an optional extension of MVP 0.3 and is intentionally not enabled as anonymous access.
+The public MCP endpoint does **not** expose acquisition-selection writes, holds, rentals, purchase requests or consultations. Those operations change visitor-owned state or contact a commercial service, so they remain on artzy's owning origin and require its existing browser review, gallery configuration and authorization. Cross-origin transport for site-registered writes is an optional extension of MVP 0.3 and is intentionally not enabled as anonymous access.
 
 ## Live dependencies
 

@@ -5,11 +5,10 @@ import { SiteActions, ACTION_DEFINITIONS } from './core/actions.js';
 import { ArtzyAgentRuntime } from './core/agent-runtime.js';
 import { PeerNetworkClient } from './core/peer-network.js';
 import { ensureProjectAlternatives, syncActiveProposal, getOrCreateProposalRecord } from './core/projects.js';
-import { calculateRoomLayout, moveRoomArtwork, detectRoomLayoutCollisions } from './core/room-layout.js';
 import { buildGalleryRequestRecord, refreshGalleryRequest, cancelGalleryRequest } from './core/gallery-requests.js';
 import { createArtzyBackup, parseArtzyBackup } from './core/backup.js';
 import { getProviderDefaults, getActiveProvider, isProviderReady, chatCompletion } from './core/router.js';
-import { initializeStorage, flushStorageWrites, getStorageStatus, getPreferences, savePreferences, getSettings, saveSettings, clearProviderCredentials, getCollection, saveCollection, getProjects, saveProjects, getGalleryRequests, saveGalleryRequests, getRoomState, saveRoomState } from './core/storage.js';
+import { initializeStorage, flushStorageWrites, getStorageStatus, getPreferences, savePreferences, getSettings, saveSettings, clearProviderCredentials, getCollection, saveCollection, getProjects, saveProjects, getGalleryRequests, saveGalleryRequests } from './core/storage.js';
 
 // Hydrate the origin-local IndexedDB before any synchronous UI reads occur.
 const initialStorageStatus = await initializeStorage();
@@ -61,7 +60,6 @@ const artActions = new SiteActions({
   getSelectedMode:() => acquisitionMode,
   getArtwork:(id) => findArtwork(id),
   reviewAction:showActionReview,
-  applyRoomUpdate:applyRoomState,
   notify:showToast
 });
 
@@ -257,7 +255,6 @@ function setView(view) {
   if (view === 'artists') renderArtists($('#artist-search-input')?.value || '');
   if (view === 'collection') renderCollection();
   if (view === 'learn') renderLearnPage();
-  updateAssistantContextLabel();
   window.scrollTo({ top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
@@ -386,8 +383,6 @@ function findArtwork(id) {
   if (saved) return saved;
   const selectionSnapshot = getProjects().flatMap((selection) => Array.isArray(selection.items) ? selection.items : []).find((item) => item.artworkId === id && item.artworkSnapshot && typeof item.artworkSnapshot === 'object');
   if (selectionSnapshot) return {id:selectionSnapshot.artworkId,...selectionSnapshot.artworkSnapshot};
-  const stagedSnapshot = getRoomState().artworkSnapshots?.[id];
-  if (stagedSnapshot && typeof stagedSnapshot === 'object') return {id,...stagedSnapshot};
   return getArtworkById(id);
 }
 
@@ -396,7 +391,6 @@ function selectArtwork(id, {navigate = true} = {}) {
   if (!artwork) { showToast('That artwork is no longer available in this selection.'); return; }
   currentArtwork = artwork;
   try { globalThis.sessionStorage?.setItem(SESSION_ARTWORK_KEY, artwork.id); } catch { /* Keep current selection in memory if tab storage is unavailable. */ }
-  updateAssistantContextLabel();
   acquisitionMode = hasConfirmedRentalOffer(artwork) ? 'rent_3mo' : 'purchase';
   $('#workspace-heading').textContent = artwork.title || 'Artwork';
   $('#workspace-artist').textContent = [artwork.artist, artwork.medium, dimensionsLabel(artwork)].filter(Boolean).join(' · ');
@@ -418,23 +412,12 @@ function selectArtwork(id, {navigate = true} = {}) {
   imageFrame.classList.toggle('has-image', Boolean(imageUrl));
   if (imageUrl) { image.src = imageUrl; image.referrerPolicy = 'no-referrer'; image.hidden = false; }
   else { image.removeAttribute('src'); image.hidden = true; }
-  const roomState = getRoomState();
-  roomState.artworkSnapshots = {...(roomState.artworkSnapshots || {}),[artwork.id]:artworkSnapshot(artwork)};
-  if (!Array.isArray(roomState.artworkIds) || roomState.artworkIds.length === 0) roomState.artworkIds = [artwork.id];
-  saveRoomState(roomState);
-  applyRoomState(roomState);
-  $('#visualizer-subtitle').textContent = roomState.artworkIds.includes(artwork.id)
-    ? 'This artwork is in the room grouping.'
-    : 'Add this work to compare it with the staged pieces.';
   $$('[data-acquisition]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.acquisition === acquisitionMode)));
   updatePriceBreakdown();
   renderFramingQuoteForArtwork(artwork);
   updateAcquisitionButton();
   updateFramingServiceAvailability();
-  setStudioTab('artwork');
   if (navigate) setView('workspace');
-  updateAssistantContextLabel();
-  updateAgentState();
 }
 
 function moneyCAD(value) { return Number.isFinite(value) && value >= 0 ? `CA$${value.toLocaleString('en-CA', {maximumFractionDigits:2})}` : 'Not supplied'; }
@@ -498,16 +481,6 @@ function renderCuratorArtworkContext(artwork) {
   $('#curator-artwork-reading').innerHTML = sections.length ? sections.join('') : '<p>Artist commentary and interpretive notes have not been supplied for this work. The curator can still discuss the listed medium, dimensions and visible composition.</p>';
 }
 
-function setStudioTab(tab) {
-  const isArtwork = tab !== 'room';
-  $('#artwork-tab').hidden = !isArtwork;
-  $('#room-tab').hidden = isArtwork;
-  $('#artwork-tab-button').setAttribute('aria-selected', String(isArtwork));
-  $('#room-tab-button').setAttribute('aria-selected', String(!isArtwork));
-  $('#artwork-tab-button').tabIndex = isArtwork ? 0 : -1;
-  $('#room-tab-button').tabIndex = isArtwork ? -1 : 0;
-}
-
 function updateStudioFavourite(artwork = currentArtwork) {
   if (!artwork) return;
   const button = $('#studio-favourite');
@@ -519,182 +492,6 @@ function updateStudioFavourite(artwork = currentArtwork) {
   button.innerHTML = `${saved ? '♥' : '♡'} <span>${saved ? 'Saved to collection' : 'Save to collection'}</span>`;
 }
 
-
-function applyRoomState(room) {
-  const presets = ['living','bedroom','dining','office'];
-  const validIds = Array.isArray(room.artworkIds) ? [...new Set(room.artworkIds.filter((id) => typeof id === 'string'))].slice(0,5) : [];
-  const normalized = {
-    preset:presets.includes(room.preset) ? room.preset : 'living',
-    wall:/^#[0-9a-fA-F]{6}$/.test(room.wall || '') ? room.wall : '#ded2c3',
-    scaleReference:['sofa','console','none'].includes(room.scaleReference) ? room.scaleReference : 'sofa',
-    artworkIds:validIds,
-    wallWidthFt:Number.isFinite(room.wallWidthFt) && room.wallWidthFt >= 3 && room.wallWidthFt <= 40 ? room.wallWidthFt : 12,
-    wallHeightFt:Number.isFinite(room.wallHeightFt) && room.wallHeightFt >= 2 && room.wallHeightFt <= 20 ? room.wallHeightFt : 8,
-    positions:room.positions && typeof room.positions === 'object' && !Array.isArray(room.positions) ? room.positions : {},
-    savedLayouts:Array.isArray(room.savedLayouts) ? room.savedLayouts.slice(0,10) : [],
-    artworkSnapshots:room.artworkSnapshots && typeof room.artworkSnapshots === 'object' && !Array.isArray(room.artworkSnapshots) ? {...room.artworkSnapshots} : {}
-  };
-  // Preserve a compact artwork snapshot for every staged work. This makes saved
-  // room arrangements portable even if a live catalogue record later disappears.
-  for (const id of validIds) {
-    if (normalized.artworkSnapshots[id]) continue;
-    const source = currentCatalogue.find((item) => item.id === id)
-      || getCollection().find((item) => typeof item === 'object' && item.id === id)
-      || getArtworkById(id);
-    if (source) normalized.artworkSnapshots[id] = artworkSnapshot(source);
-  }
-  $('#room-stage').dataset.roomPreset = normalized.preset;
-  $('#room-wall-surface').style.backgroundColor = normalized.wall;
-  $('#room-preset').value = normalized.preset;
-  $('#room-furniture').className = `room-furniture ${normalized.scaleReference === 'console' ? 'console' : 'sofa'} ${normalized.preset}`;
-  $('#room-furniture').hidden = normalized.scaleReference === 'none';
-  $('#room-wall-width').value = normalized.wallWidthFt;
-  $('#room-wall-height').value = normalized.wallHeightFt;
-  $('#room-wall-dimensions').textContent = `${normalized.wallWidthFt} × ${normalized.wallHeightFt} ft wall`;
-  $$('[data-wall]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.wall.toLowerCase() === normalized.wall.toLowerCase())));
-  $$('[data-scale-ref]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.scaleRef === normalized.scaleReference)));
-  const presetLabel = ({living:'Living room',bedroom:'Bedroom',dining:'Dining room',office:'Office'})[normalized.preset];
-  $('#room-stage').setAttribute('aria-label', `${presetLabel} preview with ${normalized.artworkIds.length} staged artwork(s) and a ${normalized.wallWidthFt} by ${normalized.wallHeightFt} foot wall`);
-  renderRoomArtworks(normalized);
-  updateSavedRoomLayoutsUI(normalized);
-  saveRoomState(normalized);
-}
-
-function renderRoomArtworks(room = getRoomState()) {
-  const artworks = (room.artworkIds || []).map((id) => findArtwork(id)).filter(Boolean);
-  const group = $('#room-artwork-group');
-  if (!artworks.length) {
-    group.innerHTML = '<p class="room-empty-label">Add an artwork to begin staging.</p>';
-    $('#room-art-dimensions').textContent = 'No artwork staged';
-    $('#room-layout-note').textContent = 'Add up to five artworks to compare their placement.';
-    $('#room-layout-note').classList.remove('room-layout-warning');
-    $('#room-layout-save').disabled = true;
-    $('#room-layout-reset').disabled = true;
-    return;
-  }
-  const layout = calculateRoomLayout(artworks, room.wallWidthFt, room.wallHeightFt, group.clientWidth || 600, group.clientHeight || 400, room.positions || {});
-  group.innerHTML = layout.map((position, index) => {
-    const artwork = artworks[index];
-    const imageUrl = sanitizeArtworkImageUrl(artwork.imageUrl);
-    const label = `${artwork.title} · ${dimensionsLabel(artwork)}`;
-    return `<div class="room-art-unit" role="group" style="left:${position.leftPercent.toFixed(2)}%;top:${position.topPercent.toFixed(2)}%;width:${position.widthPercent.toFixed(2)}%;height:${position.heightPercent.toFixed(2)}%" aria-label="${escapeHTML(label)}"><div class="room-art-frame"><div class="room-artwork${imageUrl ? ' has-image' : ' image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}" alt="" referrerpolicy="no-referrer">` : ''}</div></div><div class="room-art-actions" role="group" aria-label="Position ${escapeHTML(artwork.title)}"><button type="button" data-nudge-room-art="${escapeHTML(artwork.id)}" data-direction="left" aria-label="Move ${escapeHTML(artwork.title)} left" title="Move left">‹</button><button type="button" data-nudge-room-art="${escapeHTML(artwork.id)}" data-direction="up" aria-label="Move ${escapeHTML(artwork.title)} up" title="Move up">↑</button><button type="button" data-nudge-room-art="${escapeHTML(artwork.id)}" data-direction="down" aria-label="Move ${escapeHTML(artwork.title)} down" title="Move down">↓</button><button type="button" data-nudge-room-art="${escapeHTML(artwork.id)}" data-direction="right" aria-label="Move ${escapeHTML(artwork.title)} right" title="Move right">›</button></div><button type="button" class="room-art-remove" data-remove-room-art="${escapeHTML(artwork.id)}" aria-label="Remove ${escapeHTML(artwork.title)} from room">×</button><span class="room-art-caption">${escapeHTML(artwork.title)} · ${escapeHTML(dimensionsLabel(artwork))}</span></div>`;
-  }).join('');
-  $('#room-art-dimensions').textContent = `${artworks.length} artwork${artworks.length === 1 ? '' : 's'} staged`;
-  $('#room-layout-reset').disabled = !Object.keys(room.positions || {}).length;
-  const missing = layout.some((item) => item.estimated);
-  const collisions = detectRoomLayoutCollisions(layout,room.wallWidthFt,room.wallHeightFt);
-  if (collisions.length) {
-    const titles = collisions.flatMap((item) => [findArtwork(item.firstId)?.title,findArtwork(item.secondId)?.title]).filter(Boolean);
-    $('#room-layout-note').textContent = `Frames overlap${titles.length ? `: ${[...new Set(titles)].join(', ')}` : ''}. Move the artworks apart before saving this arrangement.`;
-    $('#room-layout-note').classList.add('room-layout-warning');
-    $('#room-layout-save').disabled = true;
-  } else {
-    $('#room-layout-note').classList.remove('room-layout-warning');
-    $('#room-layout-save').disabled = false;
-    $('#room-layout-note').textContent = missing
-      ? 'Some artwork dimensions are unavailable; those frames use an estimated size.'
-      : `Frame proportions use the supplied artwork dimensions and the wall size entered (${room.wallWidthFt} × ${room.wallHeightFt} ft).`;
-  }
-}
-
-function updateSavedRoomLayoutsUI(room = getRoomState()) {
-  const select = $('#room-layout-saved');
-  if (!select) return;
-  const previous = select.value;
-  const layouts = Array.isArray(room.savedLayouts) ? room.savedLayouts : [];
-  const options = layouts.map((item) => `<option value="browser|${escapeHTML(item.id)}">${escapeHTML(item.name)}</option>`).join('');
-  select.innerHTML = '<option value="">Choose a saved arrangement</option>' + (options ? `<optgroup label="Saved on this device">${options}</optgroup>` : '');
-  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
-  $('#room-layout-load').disabled = !select.value;
-  $('#room-layout-delete').disabled = !select.value;
-}
-
-function saveCurrentRoomLayout() {
-  const room = getRoomState();
-  if (!room.artworkIds?.length) { showToast('Add at least one artwork before saving an arrangement.'); return; }
-  const staged = room.artworkIds.map((id) => findArtwork(id)).filter(Boolean);
-  const layout = calculateRoomLayout(staged,room.wallWidthFt,room.wallHeightFt,$('#room-artwork-group').clientWidth || 600,$('#room-artwork-group').clientHeight || 400,room.positions || {});
-  if (detectRoomLayoutCollisions(layout,room.wallWidthFt,room.wallHeightFt).length) { showToast('Move overlapping frames apart before saving this arrangement.'); return; }
-  const name = $('#room-layout-name').value.trim();
-  if (!name) { $('#room-layout-name').focus(); showToast('Enter a name for this arrangement.'); return; }
-  const artworkSnapshots = Object.fromEntries(room.artworkIds.map((id) => {
-    const artwork = findArtwork(id);
-    return [id,artwork ? artworkSnapshot(artwork) : room.artworkSnapshots?.[id] || null];
-  }).filter(([,value]) => value));
-  const snapshot = {
-    preset:room.preset, wall:room.wall, scaleReference:room.scaleReference,
-    artworkIds:[...room.artworkIds], wallWidthFt:room.wallWidthFt, wallHeightFt:room.wallHeightFt,
-    positions:{...(room.positions || {})}, artworkSnapshots
-  };
-  const layouts = Array.isArray(room.savedLayouts) ? [...room.savedLayouts] : [];
-  const existing = layouts.find((item) => item.name.toLowerCase() === name.toLowerCase());
-  if (existing) { existing.room = snapshot; existing.artworkSnapshots = artworkSnapshots; existing.savedAt = new Date().toISOString(); }
-  else {
-    if (layouts.length >= 10) { showToast('You can save up to ten browser arrangements. Delete one before saving another.'); return; }
-    layouts.push({id:crypto.randomUUID(),name,room:snapshot,artworkSnapshots,savedAt:new Date().toISOString()});
-  }
-  room.savedLayouts = layouts;
-  saveRoomState(room);
-  updateSavedRoomLayoutsUI(room);
-  const saved = layouts.find((item) => item.name.toLowerCase() === name.toLowerCase());
-  $('#room-layout-saved').value = `browser|${saved?.id || ''}`;
-  updateSavedRoomLayoutsUI(room);
-  showToast(existing ? 'Arrangement updated.' : 'Arrangement saved.');
-}
-
-function loadSavedRoomLayout() {
-  const selected = $('#room-layout-saved').value;
-  if (!selected) { showToast('Choose a saved arrangement first.'); return; }
-  const layoutId = selected.replace(/^browser\|/, '');
-  const room = getRoomState();
-  const saved = (room.savedLayouts || []).find((item) => item.id === layoutId);
-  const artworkSnapshots = saved?.artworkSnapshots || saved?.room?.artworkSnapshots || {};
-  if (!saved?.room) { showToast('That saved arrangement is no longer available.'); updateSavedRoomLayoutsUI(room); return; }
-  applyRoomState({...room,...saved.room,artworkSnapshots:{...(room.artworkSnapshots || {}),...artworkSnapshots},savedLayouts:room.savedLayouts});
-  $('#visualizer-subtitle').textContent = `Loaded arrangement: ${saved.name}`;
-  showToast(`Loaded ${saved.name}.`);
-}
-
-function deleteSavedRoomLayout() {
-  const selected = $('#room-layout-saved').value;
-  if (!selected) return;
-  const layoutId = selected.replace(/^browser\|/, '');
-  const room = getRoomState();
-  const saved = (room.savedLayouts || []).find((item) => item.id === layoutId);
-  if (!saved) return;
-  room.savedLayouts = room.savedLayouts.filter((item) => item.id !== layoutId);
-  saveRoomState(room);
-  updateSavedRoomLayoutsUI(room);
-  showToast(`Deleted ${saved.name}.`);
-}
-function nudgeRoomArtwork(artworkId, direction) {
-  const room = getRoomState();
-  const artworks = (room.artworkIds || []).map((id) => findArtwork(id)).filter(Boolean);
-  const layout = calculateRoomLayout(artworks,room.wallWidthFt,room.wallHeightFt,$('#room-artwork-group').clientWidth || 600,$('#room-artwork-group').clientHeight || 400,room.positions || {});
-  const position = layout.find((item) => item.id === artworkId);
-  if (!position) return;
-  const moved = moveRoomArtwork(position,direction,2.5,room.wallWidthFt,room.wallHeightFt);
-  room.positions = {...(room.positions || {}),[artworkId]:{x:moved.leftPercent,y:moved.topPercent}};
-  applyRoomState(room);
-}
-
-function addCurrentArtworkToRoom() {
-  if (!currentArtwork) { showToast('Select an artwork first.'); return; }
-  const room = getRoomState();
-  room.artworkIds = Array.isArray(room.artworkIds) ? room.artworkIds : [];
-  if (room.artworkIds.includes(currentArtwork.id)) { showToast('This artwork is already staged.'); return; }
-  if (room.artworkIds.length >= 5) { showToast('A room preview can contain up to five artworks.'); return; }
-  room.artworkIds.push(currentArtwork.id);
-  room.artworkSnapshots = {...(room.artworkSnapshots || {}),[currentArtwork.id]:artworkSnapshot(currentArtwork)};
-  applyRoomState(room);
-  $('#visualizer-subtitle').textContent = `${room.artworkIds.length} artworks staged`;
-}
-
-function applyLocalRoomChange(changes) {
-  const state = { ...getRoomState(), ...changes };
-  applyRoomState(state);
-  $('#acquisition-feedback').textContent = 'Room preview updated locally. This is not an agent action.';
-}
 
 function appendMessage(role, text, resultCards = []) {
   const paragraphs = [];
@@ -729,17 +526,6 @@ function appendSearchCards(artworks) {
   appendMessage('assistant', 'Catalogue results. Select a work to open it in Art Studio.', artworks);
 }
 
-function updateAgentState() {
-  const ready = isProviderReady();
-  const studioStatus = $('#agent-state');
-  if (studioStatus) {
-    studioStatus.hidden = !ready;
-    studioStatus.textContent = ready ? 'AI curator ready' : '';
-  }
-  const globalStatus = $('#global-agent-state');
-  if (globalStatus) globalStatus.textContent = ready ? 'Connected · catalogue, learning and room actions are available' : 'AI provider not connected';
-  updateAssistantContextLabel();
-}
 
 function reviewHtml({ name, effect, args, source }) {
   const effectLabel = effect === 'irreversible' ? 'External request' : 'Local update';
@@ -1004,97 +790,136 @@ function artworkSnapshot(artwork) {
   };
 }
 
-function renderStudioGuide(topic) {
-  const guide = getGuide(topic);
-  const target = $('#studio-guide-content');
-  if (!guide || !target) return;
-  const sections = (guide.sections || []).slice(0,2).map((section) => `<section><h3>${escapeHTML(section.heading)}</h3><p>${escapeHTML(section.text)}</p></section>`).join('');
-  target.innerHTML = `<h3>${escapeHTML(guide.title)}</h3><p>${escapeHTML(guide.summary)}</p>${sections}<p class="settings-help">${escapeHTML(guide.note || 'General learning only. Check artwork-specific information with the artist or source listing.')}</p>`;
-}
-
-let activeLearnTopic = 'canadian_art';
+let activeLearnTopic = '';
+let activeLearnSection = '';
 let activeLearnQuery = '';
 
+const LEARN_SECTION_DESCRIPTIONS = {
+  'History':'Canadian art, movements, regions and Indigenous artistic traditions.',
+  'Materials and techniques':'Painting, drawing, printmaking and mixed-media processes.',
+  'Display and care':'Framing, lighting, handling and long-term care.',
+  'Collecting and buying':'Provenance, condition, gallery questions and purchase terms.'
+};
+
 function getLearnTopics(query = '') {
-  const needle = query.trim().toLocaleLowerCase();
+  const needle = String(query || '').trim().toLocaleLowerCase();
   const terms = needle.split(/\s+/).filter(Boolean);
   return GUIDE_GROUPS.flatMap((group) => group.topics.map((topic) => ({ ...topic, group:group.title, guide:getGuide(topic.id) })))
+    .filter((item) => item.guide)
     .map((item) => {
-      if (!item.guide || !terms.length) return { ...item, score:0 };
-      const title = [item.label,item.guide.title].join(' ').toLocaleLowerCase();
-      const headings = (item.guide.sections || []).map((section) => section.heading).join(' ').toLocaleLowerCase();
-      const body = [item.group,item.guide.summary,item.guide.source,...(item.guide.sections || []).map((section) => section.text),...(item.guide.sources || []).flatMap((source) => [source.title,source.publisher])].join(' ').toLocaleLowerCase();
+      const guide = item.guide;
+      const title = `${item.label} ${guide.title}`.toLocaleLowerCase();
+      const headings = (guide.sections || []).map((section) => section.heading).join(' ').toLocaleLowerCase();
+      const body = [item.group,guide.summary,guide.source,guide.note,...(guide.sections || []).map((section) => section.text),...(guide.sources || []).flatMap((source) => [source.title,source.publisher])].filter(Boolean).join(' ').toLocaleLowerCase();
       const searchable = `${title} ${headings} ${body}`;
-      if (!terms.every((term) => searchable.includes(term))) return { ...item, score:0, matches:false };
-      let score = title.includes(needle) ? 16 : 0;
-      if (headings.includes(needle)) score += 10;
-      terms.forEach((term) => { if (title.includes(term)) score += 5; if (headings.includes(term)) score += 3; if (body.includes(term)) score += 1; });
-      return { ...item, score, matches:true };
-    }).filter((item) => item.guide && (!terms.length || item.matches))
+      const matches = !terms.length || terms.every((term) => searchable.includes(term));
+      let score = 0;
+      if (needle && title.includes(needle)) score += 18;
+      if (needle && headings.includes(needle)) score += 12;
+      terms.forEach((term) => {
+        if (title.includes(term)) score += 6;
+        if (headings.includes(term)) score += 3;
+        if (body.includes(term)) score += 1;
+      });
+      const matchedSection = (guide.sections || []).find((section) => terms.length && terms.every((term) => `${section.heading} ${section.text}`.toLocaleLowerCase().includes(term));
+      const excerpt = matchedSection?.text || guide.summary;
+      return {...item,score,matches,excerpt};
+    })
+    .filter((item) => item.matches)
     .sort((a,b) => b.score - a.score || a.label.localeCompare(b.label));
 }
 
 function renderLearnArticle(topicId) {
   const guide = getGuide(topicId);
+  const target = $('#learn-article');
+  if (!target) return;
   if (!guide) {
-    $('#learn-article').innerHTML = '<div class="learn-welcome"><h2>No topic selected</h2><p>Choose a topic from the list.</p></div>';
+    target.hidden = true;
+    target.innerHTML = '';
     return;
   }
   const sources = (guide.sources || []).filter((source) => /^https:\/\//.test(source.url)).map((source) =>
     `<li><a href="${escapeHTML(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(source.title)}</a>${source.publisher ? `<span>${escapeHTML(source.publisher)}</span>` : ''}</li>`).join('');
   const sections = (guide.sections || []).map((section) =>
     `<section class="guide-article-section"><h3>${escapeHTML(section.heading)}</h3><p>${escapeHTML(section.text)}</p></section>`).join('');
-  $('#learn-article').innerHTML = `<div class="guide-article"><h2>${escapeHTML(guide.title)}</h2><p class="guide-intro">${escapeHTML(guide.summary)}</p>${sections}${guide.note ? `<p class="settings-help guide-disclaimer">${escapeHTML(guide.note)}</p>` : ''}${sources ? `<section class="guide-sources"><h3>Sources and further reading</h3><ul>${sources}</ul></section>` : ''}</div>`;
+  const group = GUIDE_GROUPS.find((item) => item.topics.some((topic) => topic.id === topicId));
+  target.innerHTML = `<div class="guide-article"><div class="guide-article-topline"><span>${escapeHTML(group?.title || 'Art learning')}</span><button type="button" class="text-button" data-learn-back>Back to results</button></div><h2>${escapeHTML(guide.title)}</h2><p class="guide-intro">${escapeHTML(guide.summary)}</p>${sections}${guide.note ? `<p class="guide-disclaimer">${escapeHTML(guide.note)}</p>` : ''}${sources ? `<section class="guide-sources"><h3>Sources and further reading</h3><ul>${sources}</ul></section>` : ''}</div>`;
+  target.hidden = false;
 }
 
-function renderLearnPage(query = activeLearnQuery, preferFirst = false) {
-  activeLearnQuery = query;
-  const results = getLearnTopics(query);
-  const groups = GUIDE_GROUPS.map((group) => {
-    const topics = results.filter((item) => item.group === group.title);
-    if (!topics.length) return '';
-    return `<section class="learn-topic-group"><h2>${escapeHTML(group.title)}</h2><div class="learn-topic-buttons">${topics.map((topic) => `<button type="button" data-learn-guide="${escapeHTML(topic.id)}" aria-pressed="${topic.id === activeLearnTopic ? 'true' : 'false'}"><strong>${escapeHTML(topic.label)}</strong><span>${escapeHTML(topic.guide.summary)}</span></button>`).join('')}</div></section>`;
-  }).join('');
-  $('#learn-topic-groups').innerHTML = groups || '<p class="learn-no-results">No guides match that search. Try another term or browse a section.</p>';
-  $('#learn-results-status').textContent = query ? `Relevant guides for “${query}”. Select a guide to read it.` : '';
-  if (preferFirst && results.length) activeLearnTopic = results[0].id;
-  if (results.some((item) => item.id === activeLearnTopic)) renderLearnArticle(activeLearnTopic);
-  else if (results.length) { activeLearnTopic = results[0].id; renderLearnArticle(activeLearnTopic); }
-  else renderLearnArticle('');
-  $('#learn-search-input').value = query;
-  updateAssistantContextLabel();
+function renderLearnGuideCards(items) {
+  return `<div class="learn-guide-grid">${items.map((item) => `<button type="button" class="learn-guide-card" data-learn-guide="${escapeHTML(item.id)}"><span class="learn-guide-category">${escapeHTML(item.group)}</span><strong>${escapeHTML(item.guide.title)}</strong><span>${escapeHTML(item.excerpt || item.guide.summary)}</span><b>Read guide <span aria-hidden="true">→</span></b></button>`).join('')}</div>`;
+}
+
+function renderLearnPage(query = activeLearnQuery, preferFirst = false, showArticle = true) {
+  activeLearnQuery = String(query || '').trim();
+  const mount = $('#learn-topic-groups');
+  const status = $('#learn-results-status');
+  if (!mount) return;
+  const allTopics = getLearnTopics('');
+  if (activeLearnQuery) {
+    const results = getLearnTopics(activeLearnQuery);
+    activeLearnSection = '';
+    if (results.length && showArticle) {
+      if (preferFirst || !results.some((item) => item.id === activeLearnTopic)) activeLearnTopic = results[0].id;
+      renderLearnArticle(activeLearnTopic);
+    } else {
+      activeLearnTopic = '';
+      renderLearnArticle('');
+    }
+    mount.className = 'learn-search-results';
+    const visibleResults = showArticle ? results.filter((item) => item.id !== activeLearnTopic) : results;
+    mount.innerHTML = results.length
+      ? `${visibleResults.length ? `<div class="learn-results-heading"><h2>${showArticle ? 'Related guides' : 'Matching guides'}</h2></div>${renderLearnGuideCards(visibleResults)}` : ''}`
+      : '<div class="learn-empty"><h2>No matching information</h2><p>Try another term, such as “Group of Seven”, “oil paint”, “framing” or “provenance”.</p></div>';
+    if (status) status.textContent = results.length ? `Found relevant art learning information for ${activeLearnQuery}.` : `No art learning information matched ${activeLearnQuery}.`;
+  } else if (activeLearnSection) {
+    const group = GUIDE_GROUPS.find((item) => item.title === activeLearnSection);
+    const sectionItems = allTopics.filter((item) => item.group === activeLearnSection);
+    mount.className = 'learn-section-detail';
+    mount.innerHTML = `<div class="learn-section-nav"><button type="button" class="text-button" data-learn-all>All sections</button><h2>${escapeHTML(group?.title || activeLearnSection)}</h2><p>${escapeHTML(LEARN_SECTION_DESCRIPTIONS[activeLearnSection] || '')}</p></div>${renderLearnGuideCards(sectionItems)}`;
+    if (showArticle && sectionItems.some((item) => item.id === activeLearnTopic)) renderLearnArticle(activeLearnTopic);
+    else renderLearnArticle('');
+    if (status) status.textContent = '';
+  } else {
+    activeLearnTopic = '';
+    mount.className = 'learn-section-grid';
+    mount.innerHTML = GUIDE_GROUPS.map((group) => `<section class="learn-section-card" aria-labelledby="learn-section-${escapeHTML(group.title.toLocaleLowerCase().replace(/[^a-z0-9]+/g,'-'))}"><h2 id="learn-section-${escapeHTML(group.title.toLocaleLowerCase().replace(/[^a-z0-9]+/g,'-'))}">${escapeHTML(group.title)}</h2><p>${escapeHTML(LEARN_SECTION_DESCRIPTIONS[group.title] || '')}</p><ul class="learn-section-links">${group.topics.map((topic) => `<li><button type="button" class="learn-topic-link" data-learn-guide="${escapeHTML(topic.id)}" data-learn-section="${escapeHTML(group.title)}">${escapeHTML(topic.label)}<span aria-hidden="true">→</span></button></li>`).join('')}</ul></section>`).join('');
+    renderLearnArticle('');
+    if (status) status.textContent = '';
+  }
+  const search = $('#learn-search-input');
+  if (search && search.value !== activeLearnQuery) search.value = activeLearnQuery;
 }
 
 let curatorBusy = false;
 
-async function sendCuratorMessage(request, inputSelector = '#curator-input') {
+async function sendCuratorMessage(request) {
   const clean = String(request || '').trim();
   if (!clean || curatorBusy) return;
-  const sourceInput = $(inputSelector);
-  if (sourceInput) sourceInput.value = '';
+  const assistantInput = $('#assistant-curator-input');
+  if (!isProviderReady()) {
+    if (assistantInput) assistantInput.value = clean;
+    $('#assistant-provider-settings').open = true;
+    $('#router-status').textContent = 'Add your provider details below, then send your question.';
+    setAssistantOpen(true, {focus:false});
+    $('#router-provider')?.focus();
+    return;
+  }
+  if (assistantInput) assistantInput.value = '';
   appendMessage('user', clean);
   chatHistory.push({ role:'user', content:clean });
   persistSessionChatHistory();
-  if (!isProviderReady()) {
-    const message = 'Add your provider, model and API key under “AI settings and API key” in this panel. Browsing and saving favourites work without an AI connection.';
-    appendMessage('assistant', message);
-    chatHistory.push({ role:'assistant', content:message });
-    persistSessionChatHistory();
-    $('#assistant-provider-settings').open = true;
-    setAssistantOpen(true, {focus:false});
-    return;
-  }
   curatorBusy = true;
-  const submitButtons = [$('#curator-form button[type="submit"]'), $('#assistant-curator-form button[type="submit"]')].filter(Boolean);
+  const submitButtons = [$('#assistant-curator-form button[type="submit"]')].filter(Boolean);
   submitButtons.forEach((button) => { button.disabled = true; });
-  ['#agent-state', '#global-agent-state'].map($).filter(Boolean).forEach((status) => { status.hidden = false; status.textContent = 'Artzy is working…'; });
   try {
     const recentHistory = chatHistory.slice(-10, -1);
     const sessionContext = buildAssistantSessionContext();
-    const contextualRequest = `${clean}\n\nCurrent artzy session context (use only where relevant): ${JSON.stringify(sessionContext)}`;
     const responseLines = appendMessage('assistant', '');
     let streamedText = '';
-    const result = await runtime.run(contextualRequest, recentHistory, {
+    const result = await runtime.run(clean, recentHistory, {
+      slyData:{artzy_session:sessionContext},
       onContentDelta:(delta) => {
         streamedText += delta;
         responseLines.forEach((line) => {
@@ -1119,7 +944,6 @@ async function sendCuratorMessage(request, inputSelector = '#curator-input') {
   } finally {
     curatorBusy = false;
     submitButtons.forEach((button) => { button.disabled = false; });
-    updateAgentState();
   }
 }
 
@@ -1136,7 +960,7 @@ async function downloadArtzyBackup() {
     const backup = createArtzyBackup({
       origin:window.location.origin,
       collection:getCollection(),projects:getProjects(),galleryRequests:getGalleryRequests(),
-      room:getRoomState(),preferences:getPreferences(),settings:getSettings()
+      preferences:getPreferences(),settings:getSettings()
     });
     const blob = new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
     const url = URL.createObjectURL(blob);
@@ -1159,9 +983,9 @@ async function restoreArtzyBackup(file) {
     const backup = parseArtzyBackup(text,window.location.origin);
     const localBytes = new TextEncoder().encode(JSON.stringify(backup)).byteLength;
     if (localBytes > 4 * 1024 * 1024) throw new Error('The restored data would exceed artzy’s 4 MB browser-storage safety limit. Remove older records or use a smaller backup.');
-    if (!window.confirm('Replace your saved artwork, room arrangements and settings with this backup? AI access credentials will be cleared.')) return;
+    if (!window.confirm('Replace your saved artwork, acquisition selections and settings with this backup? AI access credentials will be cleared.')) return;
     const previous = {
-      collection:getCollection(),projects:getProjects(),galleryRequests:getGalleryRequests(),room:getRoomState(),
+      collection:getCollection(),projects:getProjects(),galleryRequests:getGalleryRequests(),
       preferences:getPreferences(),settings:getSettings()
     };
     try {
@@ -1169,7 +993,6 @@ async function restoreArtzyBackup(file) {
         saveCollection(backup.collection),
         saveProjects(backup.projects),
         saveGalleryRequests(backup.galleryRequests),
-        saveRoomState(backup.room),
         savePreferences(backup.preferences),
         // saveSettings intentionally clears the current session key because backups never contain credentials.
         saveSettings(backup.settings)
@@ -1178,7 +1001,7 @@ async function restoreArtzyBackup(file) {
     } catch (error) {
       try {
         await Promise.all([saveCollection(previous.collection), saveProjects(previous.projects), saveGalleryRequests(previous.galleryRequests),
-          saveRoomState(previous.room), savePreferences(previous.preferences), saveSettings(previous.settings)]);
+          savePreferences(previous.preferences), saveSettings(previous.settings)]);
         await flushStorageWrites();
       } catch { /* The original browser storage quota may also block rollback. */ }
       throw new Error(`Restore could not be completed. Previous data was restored where browser storage allowed it. ${error.message}`);
@@ -1206,6 +1029,7 @@ function populateProviderForm() {
   $('#router-key-toggle').setAttribute('aria-pressed','false');
   $('#router-key-toggle').setAttribute('aria-label','Show API key');
   $('#router-status').textContent = '';
+  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 }
 
 function openSettings() {
@@ -1238,8 +1062,8 @@ function setProviderDefaultsInForm() {
 async function saveProvider() {
   const settings = providerFromForm();
   saveSettings(settings);
-  $('#router-status').textContent = isProviderReady(getSettings()) ? 'Connection settings saved. Artzy is ready.' : (getProviderDefaults(settings.provider).needsKey ? 'Provider settings saved. Add an API key to enable chat.' : 'Provider settings saved.');
-  updateAgentState();
+  $('#router-status').textContent = isProviderReady(getSettings()) ? 'Connection saved. Ask artzy is ready.' : (getProviderDefaults(settings.provider).needsKey ? 'Settings saved. Add an API key to enable Ask artzy.' : 'Provider settings saved.');
+  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 }
 
 
@@ -1289,7 +1113,7 @@ $('#art-grid').addEventListener('click', (event) => { const favourite = event.ta
 $('#conversation').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
 document.addEventListener('error', (event) => {
   const image = event.target;
-  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, .landing-image img, #workspace-heading-artwork-image, #selected-art-image, .room-artwork img')) return;
+  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, .landing-image img, #workspace-heading-artwork-image, #selected-art-image')) return;
   const frame = image.parentElement;
   image.hidden = true;
   image.removeAttribute('src');
@@ -1318,48 +1142,6 @@ $$('.text-size button[data-scale]').forEach((button) => button.addEventListener(
   try { savePreferences(preferences); } catch { showToast('Text size changed for this page, but browser storage prevented it from being saved.'); }
 }));
 
-// Room preview controls are direct local UI operations, not registered agent writes.
-$$('[data-wall]').forEach((button) => button.addEventListener('click', () => applyLocalRoomChange({wall:button.dataset.wall})));
-$$('[data-scale-ref]').forEach((button) => button.addEventListener('click', () => applyLocalRoomChange({scaleReference:button.dataset.scaleRef})));
-$('#room-preset').addEventListener('change', (event) => applyLocalRoomChange({preset:event.target.value}));
-$('#room-add-artwork').addEventListener('click', addCurrentArtworkToRoom);
-window.addEventListener('resize', () => renderRoomArtworks());
-
-$('#room-artwork-group').addEventListener('click', (event) => {
-  const move = event.target.closest('[data-nudge-room-art]');
-  if (move) { nudgeRoomArtwork(move.dataset.nudgeRoomArt,move.dataset.direction); return; }
-  const remove = event.target.closest('[data-remove-room-art]');
-  if (!remove) return;
-  const room = getRoomState();
-  room.artworkIds = (room.artworkIds || []).filter((id) => id !== remove.dataset.removeRoomArt);
-  const positions = {...(room.positions || {})};
-  delete positions[remove.dataset.removeRoomArt];
-  room.positions = positions;
-  applyRoomState(room);
-});
-$('#room-layout-save').addEventListener('click',saveCurrentRoomLayout);
-$('#room-layout-load').addEventListener('click',loadSavedRoomLayout);
-$('#room-layout-delete').addEventListener('click',deleteSavedRoomLayout);
-$('#room-layout-saved').addEventListener('change',() => {
-  const selected = Boolean($('#room-layout-saved').value);
-  $('#room-layout-load').disabled = !selected;
-  $('#room-layout-delete').disabled = !selected;
-});
-$('#room-size-apply').addEventListener('click', () => {
-  const width = Number($('#room-wall-width').value);
-  const height = Number($('#room-wall-height').value);
-  if (!Number.isFinite(width) || width < 3 || width > 40 || !Number.isFinite(height) || height < 2 || height > 20) {
-    $('#room-layout-note').textContent = 'Enter a wall width from 3 to 40 ft and a wall height from 2 to 20 ft.';
-    return;
-  }
-  applyLocalRoomChange({wallWidthFt:width,wallHeightFt:height});
-});
-$('#room-layout-reset').addEventListener('click',() => {
-  const room = getRoomState();
-  room.positions = {};
-  applyRoomState(room);
-  showToast('Arrangement reset to an even layout.');
-});
 $$('[data-acquisition]').forEach((button) => button.addEventListener('click', () => {
   acquisitionMode = button.dataset.acquisition;
   $$('[data-acquisition]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
@@ -1368,18 +1150,6 @@ $$('[data-acquisition]').forEach((button) => button.addEventListener('click', ()
 
 // Registered site actions.
 $('#studio-favourite').addEventListener('click', (event) => { const button = event.target.closest('[data-favourite]'); if (button) toggleFavourite(button.dataset.favourite); });
-$$('[data-studio-tab]').forEach((button) => {
-  button.addEventListener('click', () => setStudioTab(button.dataset.studioTab));
-  button.addEventListener('keydown', (event) => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-    event.preventDefault();
-    const tabs = $$('[data-studio-tab]');
-    const current = tabs.indexOf(button);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-    tabs[next].focus();
-    setStudioTab(tabs[next].dataset.studioTab);
-  });
-}); 
 $('#acquisition-add').addEventListener('click', () => {
   if (!currentArtwork) return;
   runSiteAction('add_to_proposal_or_cart',{artwork_id:currentArtwork.id,mode:acquisitionMode});
@@ -1429,8 +1199,6 @@ function setAssistantOpen(open, {focus = true} = {}) {
   $('.assistant-open-label', toggle).hidden = open;
   $('.assistant-close-label', toggle).hidden = !open;
   if (open) {
-    updateAssistantContextLabel();
-    if (!isProviderReady()) $('#assistant-provider-settings').open = true;
     if (focus) requestAnimationFrame(() => $('#assistant-curator-input')?.focus());
   } else if (focus) {
     toggle.focus();
@@ -1438,39 +1206,25 @@ function setAssistantOpen(open, {focus = true} = {}) {
 }
 
 function buildAssistantSessionContext() {
-  const room = getRoomState();
-  const artwork = currentArtwork ? {
+  const artwork = currentArtwork ? Object.fromEntries(Object.entries({
     id:currentArtwork.id,
-    title:currentArtwork.title || null,
-    artist:currentArtwork.artist || null,
-    medium:currentArtwork.medium || null,
-    dimensions:currentArtwork.dimensions || null,
-    year:currentArtwork.yearCreated || currentArtwork.year || null
-  } : null;
-  return {
-    currentPage:activeView,
-    selectedArtwork:artwork,
-    room:{
-      preset:room.preset,
-      wallColour:room.wall,
-      scaleReference:room.scaleReference,
-      wallWidthFt:room.wallWidthFt,
-      wallHeightFt:room.wallHeightFt,
-      stagedArtworkIds:Array.isArray(room.artworkIds) ? room.artworkIds.slice(0,5) : []
-    },
-    learning:activeView === 'learn' ? {search:activeLearnQuery || '', selectedTopic:activeLearnTopic || ''} : null
-  };
-}
-
-function updateAssistantContextLabel() {
-  const label = $('#assistant-context-label');
-  if (!label) return;
-  if (currentArtwork) label.textContent = `Selected artwork: ${[currentArtwork.title,currentArtwork.artist].filter(Boolean).join(' · ')}`;
-  else if (activeView === 'learn') label.textContent = activeLearnTopic ? `Learning topic: ${activeLearnTopic}` : 'Browsing art learning.';
-  else if (activeView === 'discover') label.textContent = 'Browsing the Marketplace.';
-  else if (activeView === 'artists') label.textContent = 'Exploring Canadian artists.';
-  else if (activeView === 'collection') label.textContent = 'Looking at your saved artwork.';
-  else label.textContent = 'Available throughout artzy.';
+    title:currentArtwork.title,
+    artist:currentArtwork.artist,
+    medium:currentArtwork.medium,
+    dimensions:currentArtwork.dimensions,
+    year:(currentArtwork.yearCreated || currentArtwork.year) == null ? undefined : String(currentArtwork.yearCreated || currentArtwork.year)
+  }).filter(([,value]) => value !== undefined && value !== null && value !== '')) : undefined;
+  const selectedGuide = activeView === 'learn' && activeLearnTopic ? getGuide(activeLearnTopic) : null;
+  const context = {currentPage:activeView};
+  if (artwork && Object.keys(artwork).length) context.selectedArtwork = artwork;
+  if (activeView === 'learn') {
+    const learning = {};
+    if (activeLearnQuery) learning.search = activeLearnQuery;
+    if (activeLearnSection) learning.section = activeLearnSection;
+    if (selectedGuide?.title) learning.article = selectedGuide.title;
+    context.learning = learning;
+  }
+  return context;
 }
 
 function renderSavedSessionConversation() {
@@ -1484,6 +1238,12 @@ function renderSavedSessionConversation() {
 
 $('#assistant-toggle').addEventListener('click', () => setAssistantOpen($('#artzy-assistant-panel').hidden));
 $('#assistant-hide').addEventListener('click', () => setAssistantOpen(false));
+$('#ask-artzy-about-selected')?.addEventListener('click', () => {
+  const title = currentArtwork?.title ? `“${currentArtwork.title}”` : 'this artwork';
+  const input = $('#assistant-curator-input');
+  if (input) input.value = `Tell me more about ${title}. Explain the artist, materials, technique and what to notice in the work.`;
+  setAssistantOpen(true);
+});
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#artzy-assistant-panel').hidden) return;
   if ($('#review-dialog').open || $('#settings-dialog').open) return;
@@ -1492,23 +1252,42 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Site-wide curator conversations share one browser runtime and conversation history.
-$('#curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#curator-input').value, '#curator-input'); });
-$('#assistant-curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#assistant-curator-input').value, '#assistant-curator-input'); });
+$('#assistant-curator-form').addEventListener('submit', (event) => { event.preventDefault(); sendCuratorMessage($('#assistant-curator-input').value); });
 $$('[data-prompt]').forEach((button) => button.addEventListener('click', () => {
-  const insideAssistant = button.closest('#artzy-assistant-panel');
-  sendCuratorMessage(button.dataset.prompt, insideAssistant ? '#assistant-curator-input' : '#curator-input');
+  sendCuratorMessage(button.dataset.prompt);
 }));
 $('#global-conversation').addEventListener('click', (event) => { const card = event.target.closest('[data-artwork]'); if (card) selectArtwork(card.dataset.artwork); });
 $('#learn-search-form').addEventListener('submit', (event) => {
   event.preventDefault();
   renderLearnPage($('#learn-search-input').value.trim(), true);
 });
-$('#learn-search-input').addEventListener('input', (event) => renderLearnPage(event.target.value.trim(), true));
+$('#learn-search-input').addEventListener('input', (event) => { if (!event.target.value.trim() && activeLearnQuery) renderLearnPage(''); });
 $('#learn-topic-groups').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-learn-guide]');
-  if (!button) return;
-  activeLearnTopic = button.dataset.learnGuide;
-  renderLearnPage(activeLearnQuery);
+  const guideButton = event.target.closest('[data-learn-guide]');
+  if (guideButton) {
+    activeLearnTopic = guideButton.dataset.learnGuide;
+    activeLearnSection = guideButton.dataset.learnSection || GUIDE_GROUPS.find((group) => group.topics.some((topic) => topic.id === activeLearnTopic))?.title || '';
+    renderLearnPage(activeLearnQuery, false, true);
+    return;
+  }
+  const sectionButton = event.target.closest('[data-learn-section]');
+  if (sectionButton) {
+    activeLearnSection = sectionButton.dataset.learnSection;
+    activeLearnTopic = '';
+    renderLearnPage('');
+    return;
+  }
+  if (event.target.closest('[data-learn-all]')) {
+    activeLearnSection = '';
+    activeLearnTopic = '';
+    renderLearnPage('');
+  }
+});
+$('#learn-article').addEventListener('click', (event) => {
+  if (!event.target.closest('[data-learn-back]')) return;
+  activeLearnTopic = '';
+  renderLearnPage(activeLearnQuery, false, false);
+  $('#learn-search-input')?.focus();
 });
 
 // Settings and provider routing.
@@ -1531,7 +1310,7 @@ $('#router-clear').addEventListener('click', () => {
   clearProviderCredentials();
   $('#router-key').value = '';
   $('#router-status').textContent = 'API key cleared from this browser tab.';
-  updateAgentState();
+  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 });
 $('#router-test').addEventListener('click', async () => {
   const settings = providerFromForm();
@@ -1561,8 +1340,7 @@ if (!initialStorageStatus.persistent) {
 }
 setPreferences();
 populateProviderForm();
-$('#assistant-provider-settings').open = !isProviderReady();
-applyRoomState(getRoomState());
+$('#assistant-provider-settings').open = false;
 renderArtists();
 renderLandingArtwork();
 renderCatalogue(currentCatalogue, false);
@@ -1573,7 +1351,6 @@ setView('home');
 const restoredArtworkId = readSessionArtworkId();
 if (restoredArtworkId) selectArtwork(restoredArtworkId, {navigate:false});
 renderSavedSessionConversation();
-updateAgentState();
 renderLearnPage();
 setAssistantOpen(false, {focus:false});
 

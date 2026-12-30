@@ -329,7 +329,7 @@ def build_tear_sheet_pdf(request: TearSheetRequest) -> bytes:
             "Commercial amounts and availability are included only when supplied by a connected catalogue or partner. "
             "Partner estimates are not final offers. Confirm price, availability, rental terms, delivery, taxes and framing "
             "directly with the gallery or vendor. Any rent-to-own projection applies the stated purchase credit once after "
-            "three months of rental and excludes framing, delivery and taxes. Room visualizations are illustrative, not measured installation plans.",
+            "three months of rental and excludes framing, delivery and taxes.",
             small_style,
         ),
     ])

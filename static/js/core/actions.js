@@ -1,7 +1,7 @@
 import { fetchCatalogue, getArtworkById, hasConfirmedRentalOffer } from '../data/catalogue.js';
 import { getGuide } from '../data/guides.js';
 import { sanitizeArtworkImageUrl } from '../data/catalogue.js';
-import { getSettings, getProjects, saveProjects, getRoomState, saveRoomState } from './storage.js';
+import { getSettings, getProjects, saveProjects } from './storage.js';
 import { validateSchema } from './schema.js';
 import { getOrCreateProposalRecord } from './projects.js';
 import { getCatalogueConnections, getGalleryRequestEndpoint, findProviderConnection } from './providers.js';
@@ -26,12 +26,8 @@ export const ACTION_DEFINITIONS = {
     })
   },
   get_art_collecting_guide: {
-    effect:'read', description:'Retrieve general art collecting education about mediums, framing, care or rent-to-own terms.',
-    schema:objectSchema({topic:{type:'string',enum:['mediums','framing','care','rent','canadian_art','indigenous_art'],description:'Guide topic'}},['topic'])
-  },
-  stage_room_mockup: {
-    effect:'write', description:'Update the selected artwork in the room visualizer using the chosen room, wall colour and scale reference.',
-    schema:objectSchema({artwork_id:text('Catalogue artwork ID',1,160),room_preset:{type:'string',enum:['living','bedroom','dining','office']},wall_hex_color:{type:'string',description:'Six-digit hexadecimal wall colour',pattern:'^#[0-9a-fA-F]{6}$'},scale_reference:{type:'string',enum:['sofa','console','none']}},['artwork_id','room_preset','wall_hex_color','scale_reference'])
+    effect:'read', description:'Retrieve the matching art education guide from the published artzy learning library.',
+    schema:objectSchema({topic:{type:'string',enum:['canadian_art','group_seven','inuit_art','indigenous_art','mediums','prints','framing','care','lighting','provenance','buying','rent'],description:'Exact guide identifier from the published artzy learning library.'}},['topic'])
   },
   add_to_proposal_or_cart: {
     effect:'write', description:'Save an artwork and its selected three-month rental or purchase option to the visitor’s private acquisition selection in this browser.',
@@ -54,17 +50,15 @@ function applyFilters(args, endpoint, signal) {
 }
 
 export class SiteActions {
-  constructor({ getCurrentArtworkId, getSelectedMode, getArtwork, reviewAction, applyRoomUpdate, notify }) {
+  constructor({ getCurrentArtworkId, getSelectedMode, getArtwork, reviewAction, notify }) {
     this.getCurrentArtworkId = getCurrentArtworkId;
     this.getSelectedMode = getSelectedMode;
     this.getArtwork = getArtwork || ((id) => getArtworkById(id));
     this.reviewAction = reviewAction;
-    this.applyRoomUpdate = applyRoomUpdate;
     this.notify = notify;
     this.handlers = {
       search_local_artworks: this.searchLocalArtworks.bind(this),
       get_art_collecting_guide: this.getArtCollectingGuide.bind(this),
-      stage_room_mockup: this.stageRoomMockup.bind(this),
       add_to_proposal_or_cart: this.addToAcquisition.bind(this),
       confirm_artwork_hold: this.confirmArtworkHold.bind(this)
     };
@@ -120,42 +114,6 @@ export class SiteActions {
     const guide = getGuide(topic);
     if (!guide) return { status:'failed', message:'That guide topic is not available.' };
     return { status:'succeeded', guide };
-  }
-
-  async stageRoomMockup(args) {
-    const artwork = this.getArtwork(args.artwork_id);
-    if (!artwork) return { status:'failed', message:'The artwork ID is not in the current catalogue.' };
-    if (!/^#[0-9a-fA-F]{6}$/.test(args.wall_hex_color)) return { status:'failed', message:'Wall colour must be a six-digit hexadecimal value.' };
-    const currentRoom = getRoomState();
-    const artworkIds = Array.isArray(currentRoom.artworkIds) ? [...new Set(currentRoom.artworkIds)] : [];
-    if (!artworkIds.includes(artwork.id) && artworkIds.length >= 5) {
-      return {status:'failed',message:'The room preview already contains five artworks. Remove one before adding another.'};
-    }
-    if (!artworkIds.includes(artwork.id)) artworkIds.push(artwork.id);
-    const snapshot = {
-      title:artwork.title,artist:artwork.artist || null,medium:artwork.medium || null,
-      dimensions:artwork.dimensions || null,city:artwork.city || null,source:artwork.source || null,
-      imageUrl:sanitizeArtworkImageUrl(artwork.imageUrl),imageClass:artwork.imageUrl ? null : 'image-unavailable',
-      priceCAD:artwork.priceCAD ?? null,tradePriceCAD:artwork.tradePriceCAD ?? null,
-      rentEligible:artwork.rentEligible === true,rental:artwork.rental || null,
-      availability:artwork.availability || null,provenance:artwork.provenance || null,
-      sourceUrl:artwork.sourceUrl || null,externalReference:artwork.externalReference === true,priceCheckedAt:artwork.priceCheckedAt || null,artistCountry:artwork.artistCountry || null,
-      providerId:artwork.providerId || null,providerName:artwork.providerName || null,providerArtworkId:artwork.providerArtworkId || artwork.id,
-      artistBackground:artwork.artistBackground || null,movement:artwork.movement || null,
-      technique:artwork.technique || null,palette:artwork.palette || [],sample:artwork.sample === true
-    };
-    const room = {
-      ...currentRoom,
-      preset:args.room_preset,
-      wall:args.wall_hex_color,
-      scaleReference:args.scale_reference,
-      artworkIds:artworkIds.slice(0,5),
-      artworkSnapshots:{...(currentRoom.artworkSnapshots || {}),[artwork.id]:snapshot}
-    };
-    const saved = await saveRoomState(room);
-    if (!saved) return {status:'failed',message:'The room preview could not be saved in this browser. Check IndexedDB availability and try again.'};
-    this.applyRoomUpdate(room);
-    return { status:'succeeded', message:`Room preview updated for ${artwork.title}.`, room };
   }
 
   async addToAcquisition({ artwork_id, mode }) {

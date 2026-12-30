@@ -2,12 +2,8 @@ const DB_NAME = 'artzy-browser-data';
 const DB_VERSION = 1;
 const STORE_NAME = 'records';
 const PREFIX = 'artzy.v1.';
-const RECORD_KEYS = ['preferences', 'settings', 'collection', 'projects', 'gallery-requests', 'room'];
-
-const DEFAULT_ROOM = {
-  preset:'living', wall:'#ded2c3', scaleReference:'sofa', artworkIds:[],
-  wallWidthFt:12, wallHeightFt:8, positions:{}, savedLayouts:[], artworkSnapshots:{}
-};
+const RECORD_KEYS = ['preferences', 'settings', 'collection', 'projects', 'gallery-requests'];
+const LEGACY_CLEANUP_KEYS = [...RECORD_KEYS, 'room'];
 
 const records = new Map();
 let database = null;
@@ -109,7 +105,7 @@ function removeLegacyRecords() {
   try {
     const legacy = globalThis.localStorage;
     if (!legacy) return;
-    for (const key of RECORD_KEYS) legacy.removeItem(PREFIX + key);
+    for (const key of LEGACY_CLEANUP_KEYS) legacy.removeItem(PREFIX + key);
   } catch { /* The IndexedDB copy remains authoritative if legacy cleanup is blocked. */ }
 }
 
@@ -253,5 +249,3 @@ export function getProjects() { return readJSON('projects', []); }
 export function saveProjects(items) { return writeJSON('projects', items); }
 export function getGalleryRequests() { return readJSON('gallery-requests', []); }
 export function saveGalleryRequests(items) { return writeJSON('gallery-requests', items); }
-export function getRoomState() { return readJSON('room', DEFAULT_ROOM); }
-export function saveRoomState(room) { return writeJSON('room', room); }

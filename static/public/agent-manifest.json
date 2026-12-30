@@ -1,14 +1,14 @@
 {
   "brand": {
     "name": "artzy",
-    "description": "Canadian art discovery, education, room visualization and acquisition for art-curious consumers"
+    "description": "Canadian art discovery, education, artist profiles, collecting and acquisition for art-curious consumers"
   },
   "networks": [
     {
       "name": "artzy",
       "front_man": "gallery_curator",
       "hocon": "/artzy.network.json",
-      "description": "Artwork discovery, art education, room visualization and acquisition",
+      "description": "Artist and artwork discovery, art education, acquisition and framing",
       "tags": [
         "art",
         "canadian-art",
@@ -17,9 +17,9 @@
         "art-collecting"
       ],
       "sample_queries": [
-        "Find a Canadian abstract painting for a 36 by 48 inch wall within my budget.",
-        "Explain the difference between oil and acrylic for this artwork.",
-        "Preview this artwork in a warm living room.",
+        "Find Canadian abstract paintings under my budget and compare their details.",
+        "Explain the difference between oil and acrylic painting and how each is cared for.",
+        "What should I look for when checking the provenance of an artwork?",
         "Request a framing and delivery quote for the selected artwork."
       ]
     }

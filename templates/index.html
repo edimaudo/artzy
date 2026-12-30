@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Meet artists working in Canada, explore original artworks and preview works in your space.">
+  <meta name="description" content="Meet artists working in Canada, explore original artworks and learn about art.">
   <title>artzy — Find art for your space</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261229-session-chat-dock-v3">
+  <link rel="stylesheet" href="/static/styles.css?v=20261230-learning-chat-wide-v6">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -110,90 +110,24 @@
           <a id="workspace-source-link" class="source-listing-link" hidden target="_blank" rel="noopener noreferrer">Original listing</a>
         </div>
       </header>
-      <div class="studio-tabs" role="tablist" aria-label="Art Studio sections">
-        <button type="button" role="tab" id="artwork-tab-button" data-studio-tab="artwork" aria-selected="true" tabindex="0" aria-controls="artwork-tab">Artwork</button>
-        <button type="button" role="tab" id="room-tab-button" data-studio-tab="room" aria-selected="false" tabindex="-1" aria-controls="room-tab">Room visualizer</button>
-      </div>
-      <section class="studio-tab-panel" id="artwork-tab" role="tabpanel" aria-labelledby="artwork-tab-button">
-        <div class="artwork-detail-layout">
-          <section class="studio-panel artwork-overview-panel" aria-labelledby="artwork-overview-heading">
-            <div class="workspace-heading-image" id="workspace-heading-image"><img id="workspace-heading-artwork-image" alt="" hidden></div>
-            <div class="artwork-overview-copy"><h2 id="artwork-overview-heading">Artwork details</h2><div id="artwork-details-content"></div></div>
-          </section>
-          <section class="studio-panel curator-panel" aria-labelledby="curator-heading">
-            <div class="panel-heading"><div><h2 id="curator-heading">Curator’s perspective</h2></div><span class="agent-state" id="agent-state" hidden></span></div>
-            <div class="curator-artwork-reading" id="curator-artwork-reading" aria-live="polite"><p>Select an artwork to see its context and a closer reading.</p></div>
-            <div class="conversation" id="conversation" aria-live="polite" aria-relevant="additions text">
-              <div class="message assistant-message"><p>Ask about the artist, the materials, the composition or the ideas behind this work.</p></div>
-            </div>
-            <div class="suggestions" aria-label="Suggested questions">
-              <button type="button" class="suggestion" data-prompt="Explain the materials and technique used in this artwork">Materials and technique</button>
-              <button type="button" class="suggestion" data-prompt="What should I look at first in this composition?">Read the composition</button>
-            </div>
-            <form class="composer" id="curator-form">
-              <label class="visually-hidden" for="curator-input">Ask the art curator about this artwork</label>
-              <textarea id="curator-input" rows="2" placeholder="Ask about this artwork…"></textarea>
-              <button type="submit" class="button primary">Send</button>
-            </form>
-          </section>
-        </div>
-      </section>
-      <section class="studio-tab-panel" id="room-tab" role="tabpanel" aria-labelledby="room-tab-button" hidden>
-        <div class="room-workflow-grid">
-        <section class="studio-panel visualizer-panel" aria-labelledby="visualizer-heading">
-          <div class="panel-heading"><div><h2 id="visualizer-heading">Room visualizer</h2><p id="visualizer-subtitle">Preview the selected artwork in your space.</p></div><label class="compact-select"><span class="visually-hidden">Room preset</span><select id="room-preset"><option value="living">Living room</option><option value="bedroom">Bedroom</option><option value="dining">Dining room</option><option value="office">Office</option></select></label></div>
-          <div class="room-stage" id="room-stage" data-room-preset="living" role="group" aria-label="Living room preview">
-            <div class="room-ceiling" aria-hidden="true"></div>
-            <div class="room-side-wall" aria-hidden="true"></div>
-            <div class="room-window" aria-hidden="true"></div>
-            <div class="room-wall-surface" id="room-wall-surface">
-              <div class="room-artwork-group" id="room-artwork-group" aria-live="polite"></div>
-            </div>
-            <div class="room-floor" aria-hidden="true"></div>
-            <div class="room-furniture sofa living" id="room-furniture" aria-hidden="true"></div>
-          </div>
-          <p class="visualizer-caveat">Illustrative room preview only. It is not a measured installation plan; check the artwork and wall dimensions before purchase or installation.</p>
-
-          <div class="room-layout-controls">
-            <button type="button" class="button secondary small" id="room-add-artwork">Add selected artwork to room</button>
-            <div class="room-size-fields">
-              <div class="field"><label for="room-wall-width">Wall width (ft)</label><input id="room-wall-width" type="number" min="3" max="40" step="0.5" value="12"></div>
-              <div class="field"><label for="room-wall-height">Wall height (ft)</label><input id="room-wall-height" type="number" min="2" max="20" step="0.5" value="8"></div>
-              <button type="button" class="button secondary small" id="room-size-apply">Apply</button>
-            </div>
-            <button type="button" class="button secondary small" id="room-layout-reset">Reset positions</button>
-            <div class="room-arrangement-tools" aria-label="Save room arrangements">
-              <div class="field"><label for="room-layout-name">Arrangement name</label><input id="room-layout-name" maxlength="60" placeholder="e.g. Above the sofa"></div>
-              <button type="button" class="button secondary small" id="room-layout-save">Save arrangement</button>
-
-              <div class="field"><label for="room-layout-saved">Saved arrangements</label><select id="room-layout-saved"><option value="">No saved arrangements</option></select></div>
-              <div class="room-arrangement-actions"><button type="button" class="button secondary small" id="room-layout-load" disabled>Load</button><button type="button" class="text-button danger" id="room-layout-delete" disabled>Delete</button></div>
-            </div>
-            <p class="settings-help" id="room-layout-note" aria-live="polite">Add up to five works. Use the arrows to arrange them.</p>
-          </div>
-          <div class="room-controls">
-            <div class="control-group"><span class="control-label">Wall colour</span><div class="wall-swatches" role="group" aria-label="Wall colour">
-              <button type="button" class="wall-swatch" data-wall="#ded2c3" style="--swatch:#ded2c3" aria-label="Warm neutral" aria-pressed="true"></button>
-              <button type="button" class="wall-swatch" data-wall="#c9d0c8" style="--swatch:#c9d0c8" aria-label="Soft sage" aria-pressed="false"></button>
-              <button type="button" class="wall-swatch" data-wall="#d9c4b9" style="--swatch:#d9c4b9" aria-label="Clay" aria-pressed="false"></button>
-              <button type="button" class="wall-swatch" data-wall="#c5d0d5" style="--swatch:#c5d0d5" aria-label="Blue grey" aria-pressed="false"></button>
-              <button type="button" class="wall-swatch" data-wall="#e8e3da" style="--swatch:#e8e3da" aria-label="Chalk" aria-pressed="false"></button>
-            </div></div>
-            <div class="control-group"><span class="control-label">Scale reference</span><div class="segmented-control" role="group" aria-label="Scale reference"><button type="button" data-scale-ref="sofa" aria-pressed="true">Sofa</button><button type="button" data-scale-ref="console" aria-pressed="false">Console</button><button type="button" data-scale-ref="none" aria-pressed="false">None</button></div></div>
-          </div>
-          <div class="room-dimensions"><span id="room-art-dimensions">No artwork staged</span><span id="room-wall-dimensions">12 × 8 ft wall</span></div>
+      <div class="artwork-detail-layout">
+        <section class="studio-panel artwork-overview-panel" aria-labelledby="artwork-overview-heading">
+          <div class="workspace-heading-image" id="workspace-heading-image"><img id="workspace-heading-artwork-image" alt="" hidden></div>
+          <div class="artwork-overview-copy"><h2 id="artwork-overview-heading">Artwork details</h2><div id="artwork-details-content"></div></div>
+        </section>
+        <section class="studio-panel curator-panel" aria-labelledby="curator-heading">
+          <div class="panel-heading"><div><h2 id="curator-heading">Curator’s perspective</h2></div></div>
+          <div class="curator-artwork-reading" id="curator-artwork-reading" aria-live="polite"><p>Select an artwork to see its context and a closer reading.</p></div>
+          <button type="button" class="button secondary curator-ask-link" id="ask-artzy-about-selected">Ask artzy about this artwork</button>
         </section>
         <aside class="studio-panel acquisition-panel" aria-labelledby="acquisition-heading">
           <div class="panel-heading"><div><h2 id="acquisition-heading">Acquisition &amp; framing</h2><p>Compare purchase and rental terms for this artwork.</p></div></div>
-
           <div class="acquisition-choices" role="group" aria-label="Acquisition option">
-            <button type="button" data-acquisition="rent_3mo" aria-pressed="true"><strong>3-month rental</strong><small>Try it in your space</small></button>
-            <button type="button" data-acquisition="purchase" aria-pressed="false"><strong>Purchase</strong><small>Own the artwork</small></button>
+            <button type="button" data-acquisition="rent_3mo" aria-pressed="true"><strong>3-month rental</strong><small>Try it before buying</small></button>
+            <button type="button" data-acquisition="purchase" aria-pressed="false"><strong>Purchase</strong><small>Buy the artwork</small></button>
           </div>
           <div class="price-breakdown" id="price-breakdown"><div><span>Price</span><strong>Not supplied</strong></div><div><span>Rental equity credit</span><strong>Not supplied</strong></div></div>
-          <div class="acquisition-actions">
-            <button type="button" class="button primary full-width" id="acquisition-add">Save acquisition option</button>
-          </div>
+          <div class="acquisition-actions"><button type="button" class="button primary full-width" id="acquisition-add">Save acquisition option</button></div>
           <details class="framing-request-panel" id="framing-request-panel">
             <summary>Framing and delivery quote</summary>
             <div class="framing-request-fields">
@@ -212,24 +146,21 @@
               <div class="field"><label for="buyer-name">Name</label><input id="buyer-name" maxlength="120" autocomplete="name"></div>
               <div class="field"><label for="buyer-delivery-city">Delivery city</label><input id="buyer-delivery-city" maxlength="100" autocomplete="address-level2"></div>
               <button type="button" class="button secondary full-width" id="provider-request-submit">Review request</button>
-              <p class="settings-help" id="provider-request-status" role="status">The provider must have a request service configured. A request is not complete without a provider receipt.</p>
+              <p class="settings-help" id="provider-request-status" role="status">A request is complete only when the provider returns a receipt.</p>
             </div>
           </details>
           <details class="provider-requests" id="provider-requests" hidden><summary id="provider-requests-summary">Provider request history</summary><div id="provider-requests-list" class="gallery-requests-list"></div></details>
           <p class="action-feedback" id="acquisition-feedback" role="status"></p>
         </aside>
-        </div>
-      </section>
+      </div>
     </section>
 
     <section class="page learn-page" id="learn-view" hidden aria-labelledby="learn-heading">
       <div class="learn-intro"><h1 id="learn-heading">Learn about art</h1></div>
       <form id="learn-search-form" class="learn-search" role="search"><label class="visually-hidden" for="learn-search-input">Search art history, materials, techniques or collecting</label><input id="learn-search-input" type="search" placeholder="Search art history, materials, techniques or collecting…"><button type="submit" class="button primary">Search</button></form>
-      <div class="learn-layout">
-        <aside class="learn-topic-list" aria-label="Learning subjects"><div id="learn-topic-groups"></div></aside>
-        <article class="learn-article-panel" id="learn-article" aria-live="polite"><div class="learn-welcome"><h2>Choose a subject</h2><p>Select a section or search for a topic to read the relevant guide.</p></div></article>
-      </div>
-      <p class="learn-results-status" id="learn-results-status" role="status" aria-live="polite"></p>
+      <article class="learn-article-panel" id="learn-article" aria-live="polite" hidden></article>
+      <div id="learn-topic-groups" class="learn-sections" aria-label="Art learning sections"></div>
+      <p class="learn-results-status visually-hidden" id="learn-results-status" role="status" aria-live="polite"></p>
     </section>
 
     <section class="page collection-page" id="collection-view" hidden aria-labelledby="collection-heading">
@@ -245,39 +176,37 @@
       <header class="assistant-panel-heading">
         <div class="assistant-heading-copy">
           <h2 id="assistant-heading">Ask artzy</h2>
-          <p id="global-agent-state" role="status" aria-live="polite">Add an AI provider to begin.</p>
-          <p class="assistant-context-label" id="assistant-context-label">Available throughout artzy.</p>
+          <p>Search artists and artworks, explore art topics, and save acquisition options. Your conversation stays with you as you move through artzy.</p>
         </div>
         <button type="button" class="icon-close assistant-hide-button" id="assistant-hide" aria-label="Hide Ask artzy">×</button>
       </header>
       <div class="global-conversation" id="global-conversation" role="log" aria-label="Conversation with artzy" aria-live="polite" aria-relevant="additions text">
-        <div class="message assistant-message"><p>I can search artists, artworks and learning guides, and help with the room visualizer and acquisition actions. Your conversation follows you as you move through artzy.</p></div>
+        <div class="message assistant-message"><p>Ask about artists, artworks, art history, materials, techniques or collecting. I can search artzy’s catalogue and learning library, explain a selected artwork and help save an acquisition option.</p></div>
       </div>
       <div class="global-chat-suggestions" aria-label="Suggested requests">
         <button type="button" class="suggestion" data-prompt="Find Canadian artworks with blue and green colours, under $1,000, and show me the available listing details.">Find artwork</button>
         <button type="button" class="suggestion" data-prompt="Explain the difference between oil and acrylic painting, including how each affects framing and care.">Explain a material</button>
-        <button type="button" class="suggestion" data-prompt="Stage the selected artwork in a living room with a warm neutral wall and sofa scale reference.">Stage this artwork</button>
+        <button type="button" class="suggestion" data-prompt="What should I ask a gallery before buying an original artwork?">Buying artwork</button>
       </div>
       <form class="composer global-composer" id="assistant-curator-form">
-        <label class="visually-hidden" for="assistant-curator-input">Ask artzy about artists, artworks, art learning or your room</label>
-        <textarea id="assistant-curator-input" rows="2" placeholder="Ask about artists, artworks or your space…"></textarea>
+        <label class="visually-hidden" for="assistant-curator-input">Ask artzy about artists, artworks, art history, materials or collecting</label>
+        <textarea id="assistant-curator-input" rows="2" placeholder="Ask about art, artists, materials or collecting…"></textarea>
         <button type="submit" class="button primary">Send</button>
       </form>
       <details class="assistant-provider-settings" id="assistant-provider-settings">
-        <summary>AI settings and API key</summary>
+        <summary id="assistant-provider-summary">AI provider and API key</summary>
         <div class="ask-provider-fields">
           <div class="field"><label for="router-provider">AI provider</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
           <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Enter a model name"></div>
           <div class="field"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1"></div>
-          <div class="field"><label for="router-key">API key <span class="optional-label">(not required for local Ollama)</span></label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your API key" aria-describedby="router-key-help"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div><p class="provider-key-help" id="router-key-help">Your key stays in this browser tab. It is not saved in IndexedDB, included in backups or shared with external agent sites.</p></div>
-          <div class="ask-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save connection</button></div>
+          <div class="field provider-key-field"><label for="router-key">API key <span class="optional-label">(not required for local Ollama)</span></label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your API key" aria-describedby="router-key-help"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div><p class="provider-key-help" id="router-key-help">Your key stays in this browser tab. It is not saved in IndexedDB, included in backups or shared with external agent sites.</p></div>
+          <div class="ask-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save connection</button><button type="button" class="text-button danger" id="router-clear">Clear key</button></div>
           <p class="settings-status" id="router-status" role="status" aria-live="polite"></p>
-          <button type="button" class="text-button danger" id="router-clear">Clear API key</button>
         </div>
       </details>
     </section>
     <button type="button" class="assistant-launcher" id="assistant-toggle" aria-controls="artzy-assistant-panel" aria-expanded="false" aria-label="Open Ask artzy">
-      <span class="assistant-open-label">Ask artzy</span><span class="assistant-close-label" hidden>Hide chat</span>
+      <span class="assistant-open-label">Ask artzy</span><span class="assistant-close-label" hidden>Close Ask artzy</span>
     </button>
   </aside>
 
@@ -302,6 +231,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261229-session-chat-dock-v3"></script>
+  <script type="module" src="/static/js/main.js?v=20261230-learning-chat-wide-v6"></script>
 </body>
 </html>
