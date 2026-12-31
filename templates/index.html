@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-scale="medium" data-framing-network-url="{{ framing_network_url }}">
+<html lang="en" data-theme="light" data-scale="medium">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261231-feature-completion-v11">
+  <link rel="stylesheet" href="/static/styles.css?v=20261231-dynamic-catalogue-v13">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -74,18 +74,20 @@
       <p class="artist-search-status" id="artist-search-status" role="status" aria-live="polite"></p>
       <div class="artist-grid" id="artist-grid"></div>
       <p class="empty-state" id="artist-empty" hidden>No artists match that search. Try another name, place or medium.</p>
+      <div class="catalogue-pagination"><p id="artist-results-summary" role="status" aria-live="polite"></p><button type="button" class="button secondary" id="artist-load-more" hidden>Load more artists</button></div>
     </section>
 
     <section class="page discover-page" id="discover-view" {% if initial_view != 'discover' %}hidden{% endif %} aria-labelledby="discover-heading">
       <div class="discover-intro">
-        <div><h1 id="discover-heading">Marketplace</h1><p class="intro-copy">Explore individual artworks, compare their materials and scale, and open a work to learn more about it.</p></div>
+        <div><h1 id="discover-heading">Marketplace</h1><p class="intro-copy">Discover individual artworks from Canadian public collections and source-linked sales listings. Search by artist, title or medium.</p></div>
       </div>
       <form class="search-form marketplace-search" id="search-form" role="search">
         <label class="visually-hidden" for="search-input">Search artwork by artist, title or medium</label>
         <input id="search-input" name="q" type="search" placeholder="Search artwork by artist, title or medium">
         <button class="button primary" type="submit">Search</button>
       </form>
-      <div class="filter-bar">
+      <div class="catalogue-source-controls">
+        <div class="field catalogue-source-field"><label for="catalogue-mode">Explore</label><select id="catalogue-mode"><option value="all">All artwork</option><option value="listings">Sales listings</option><option value="collection">Public collection works</option></select></div>
         <button type="button" class="filter-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filters</button>
       </div>
       <form class="filters-panel" id="filters-panel" hidden>
@@ -105,6 +107,7 @@
       <p class="catalogue-note visually-hidden" id="catalogue-note" role="status" aria-live="polite"></p>
       <div class="art-grid" id="art-grid" aria-live="polite"></div>
       <p class="empty-state" id="catalogue-empty" hidden>No artwork matches those filters. Try widening your search.</p>
+      <div class="catalogue-pagination"><p id="catalogue-results-summary" role="status" aria-live="polite"></p><button type="button" class="button secondary" id="catalogue-load-more" hidden>Load more artworks</button></div>
     </section>
 
     <section class="page workspace-page" id="workspace-view" {% if initial_view != 'workspace' %}hidden{% endif %} aria-labelledby="studio-heading">
@@ -127,37 +130,16 @@
           <button type="button" class="button secondary curator-ask-link" id="ask-artzy-about-selected">Ask artzy about this artwork</button>
         </section>
         <aside class="studio-panel acquisition-panel" aria-labelledby="acquisition-heading">
-          <div class="panel-heading"><div><h2 id="acquisition-heading">Acquisition &amp; framing</h2><p>Compare purchase and rental terms for this artwork.</p></div></div>
+          <div class="panel-heading"><div><h2 id="acquisition-heading">Acquisition</h2><p>Compare the available purchase or rental information.</p></div></div>
+          <div id="acquisition-controls">
           <div class="acquisition-choices" role="group" aria-label="Acquisition option">
             <button type="button" data-acquisition="rent_3mo" aria-pressed="true"><strong>3-month rental</strong><small>Try it before buying</small></button>
             <button type="button" data-acquisition="purchase" aria-pressed="false"><strong>Purchase</strong><small>Buy the artwork</small></button>
           </div>
           <div class="price-breakdown" id="price-breakdown"><div><span>Price</span><strong>Not supplied</strong></div><div><span>Rental equity credit</span><strong>Not supplied</strong></div></div>
           <div class="acquisition-actions"><button type="button" class="button primary full-width" id="acquisition-add">Save acquisition option</button></div>
-          <details class="framing-request-panel" id="framing-request-panel">
-            <summary>Framing and delivery quote</summary>
-            <div class="framing-request-fields">
-              <div class="field"><label for="framing-provider-select">Framing provider</label><select id="framing-provider-select"><option value="">Choose a connected framing provider</option></select></div>
-              <div class="field"><label for="framing-moulding">Moulding preference</label><input id="framing-moulding" maxlength="100" placeholder="e.g. slim natural wood"></div>
-              <div class="field"><label for="framing-glazing">Glazing preference</label><select id="framing-glazing"><option value="UV-filtering acrylic">UV-filtering acrylic</option><option value="Standard acrylic">Standard acrylic</option><option value="No preference">No preference — advise me</option></select></div>
-              <div class="field"><label for="framing-city">Delivery city</label><input id="framing-city" maxlength="100" autocomplete="address-level2" placeholder="City"></div>
-              <button type="button" class="button secondary full-width" id="open-provider-settings">Manage framing providers in Settings</button>
-              <button type="button" class="button secondary full-width" id="framing-quote-request" disabled>Request framing quote</button>
-              <p class="settings-help" id="framing-service-status" role="status"></p>
-            </div>
-            <div class="framing-quote-breakdown" id="framing-quote-breakdown" aria-live="polite">No framing quote has been requested for this artwork.</div>
-          </details>
-          <details class="provider-request-panel" id="provider-request-panel">
-            <summary>Request a hold, rental or consultation</summary>
-            <div class="request-fields">
-              <div class="field"><label for="provider-request-mode">Request type</label><select id="provider-request-mode"><option value="hold_48h">48-hour artwork hold</option><option value="rent_3mo">Start a 3-month rental</option><option value="consultation">Virtual studio consultation</option></select></div>
-              <div class="field"><label for="buyer-name">Name</label><input id="buyer-name" maxlength="120" autocomplete="name"></div>
-              <div class="field"><label for="buyer-delivery-city">Delivery city</label><input id="buyer-delivery-city" maxlength="100" autocomplete="address-level2"></div>
-              <button type="button" class="button secondary full-width" id="provider-request-submit">Review request</button>
-              <p class="settings-help" id="provider-request-status" role="status">A request is complete only when the provider returns a receipt.</p>
-            </div>
-          </details>
-          <details class="provider-requests" id="provider-requests" hidden><summary id="provider-requests-summary">Provider request history</summary><div id="provider-requests-list" class="gallery-requests-list"></div></details>
+          </div>
+          <p id="acquisition-collection-note" class="collection-record-note" hidden>This is a public collection record, not a sales listing. You can save it to My collection, but it is not available for purchase or rental through artzy.</p>
           <p class="action-feedback" id="acquisition-feedback" role="status"></p>
         </aside>
       </div>
@@ -180,7 +162,7 @@
       </section>
       <section class="collection-section acquisition-selection-section" aria-labelledby="acquisition-selection-heading">
         <h2 id="acquisition-selection-heading">Saved acquisition options</h2>
-        <p>Keep the purchase or rental option you selected for an artwork, along with any framing quote you receive.</p>
+        <p>Keep artwork you have saved and any purchase or rental option you selected.</p>
         <div class="saved-acquisition-grid" id="acquisition-selection-grid"></div>
         <p class="empty-state acquisition-selection-empty" id="acquisition-selection-empty">You have not saved an acquisition option yet. Open an artwork in Art Studio and choose “Save acquisition option”.</p>
       </section>
@@ -202,7 +184,7 @@
       </div>
       <div class="global-chat-suggestions" aria-label="Suggested requests">
         <button type="button" class="suggestion" data-prompt="Find Canadian artworks with blue and green colours, under $1,000, and show me the available listing details.">Find artwork</button>
-        <button type="button" class="suggestion" data-prompt="Explain the difference between oil and acrylic painting, including how each affects framing and care.">Explain a material</button>
+        <button type="button" class="suggestion" data-prompt="Explain the difference between oil and acrylic painting, including how each is made, displayed and cared for.">Explain a material</button>
         <button type="button" class="suggestion" data-prompt="What should I ask a gallery before buying an original artwork?">Buying artwork</button>
       </div>
       <form class="composer global-composer" id="assistant-curator-form">
@@ -231,20 +213,6 @@
     <div class="dialog-shell" id="settings-shell">
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button type="button" class="icon-close" data-close-dialog="settings-dialog" aria-label="Close settings">×</button></div>
       <div class="dialog-content">
-        <section class="settings-section provider-connections-settings" aria-labelledby="provider-connections-heading">
-          <h3 id="provider-connections-heading">Gallery and service connections</h3>
-          <p class="settings-help">Connect a gallery or artist catalogue, an artwork request service, or a framing provider. Use HTTPS endpoints that publish the artzy connection format. Artzy asks for approval before contacting an external origin.</p>
-          <form id="provider-connection-form" class="provider-connection-form">
-            <input id="provider-connection-id" type="hidden">
-            <div class="field"><label for="provider-connection-name">Provider name</label><input id="provider-connection-name" maxlength="100" required placeholder="Gallery or service name"></div>
-            <div class="field"><label for="provider-catalogue-url">Artwork catalogue API URL</label><input id="provider-catalogue-url" type="url" inputmode="url" placeholder="https://gallery.example/api/artworks" aria-describedby="provider-catalogue-help"><small id="provider-catalogue-help">GET endpoint returning an artworks array. Cross-origin APIs must allow browser CORS.</small></div>
-            <div class="field"><label for="provider-request-url">Artwork request API URL</label><input id="provider-request-url" type="url" inputmode="url" placeholder="https://gallery.example/api/requests"><small>POST endpoint must return a unique receipt_id. Holds and rentals are not simulated.</small></div>
-            <div class="field"><label for="provider-framing-url">Framing agent network URL</label><input id="provider-framing-url" type="url" inputmode="url" placeholder="https://framer.example/framing_advisor"><small>Published peer network URL. The provider must serve its manifest, network and links with CORS enabled.</small></div>
-            <div class="provider-connection-actions"><button type="submit" class="button primary" id="provider-connection-save">Save connection</button><button type="button" class="button secondary" id="provider-connection-test">Test catalogue</button><button type="button" class="button secondary" id="provider-connection-reset">Clear form</button></div>
-            <p class="settings-status" id="provider-connection-status" role="status" aria-live="polite"></p>
-          </form>
-          <div id="provider-connections-list" class="provider-connections-list" aria-live="polite"></div>
-        </section>
         <section class="settings-section"><h3>Backup and restore</h3><p class="settings-help">Saved on this device in IndexedDB. Data does not sync across devices. AI credentials are excluded.</p><div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div><p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p></section>
       </div>
     </div>
@@ -262,6 +230,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261231-feature-completion-v11"></script>
+  <script type="module" src="/static/js/main.js?v=20261231-dynamic-catalogue-v13"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const generalDisclaimer = 'General learning information, not a condition assessment or conservation instruction for a specific object. Materials, age and condition vary. Ask the artist, gallery or a qualified conservator before cleaning, moving, repairing or reframing a work.';
+const generalDisclaimer = 'General learning information, not a condition assessment or conservation instruction for a specific object. Materials, age and condition vary. Ask the artist, gallery or a qualified conservator before cleaning, moving or repairing a work.';
 
 export const GUIDE_GROUPS = [
   {title:'History',topics:[
@@ -12,7 +12,6 @@ export const GUIDE_GROUPS = [
     {id:'prints',label:'Printmaking and editions'}
   ]},
   {title:'Display and care',topics:[
-    {id:'framing',label:'Framing'},
     {id:'care',label:'Caring for artwork'},
     {id:'lighting',label:'Light and display'}
   ]},
@@ -29,7 +28,7 @@ export const GUIDES = {
     summary:'A medium identifies the material or process used to make an artwork. The same subject can look and age very differently depending on its support, binder, pigments, surface and finish.',
     sections:[
       {heading:'Common materials',text:'Oil and acrylic paint are commonly used on canvas, panel and other prepared supports. Watercolour is usually made with transparent pigment on paper. Pastel and charcoal remain as particles on the surface and can be vulnerable to rubbing. Photography, screenprints, etchings and digital prints have their own production and display considerations. “Mixed media” means more than one material or process is present; ask the gallery to identify the components rather than treating the label as a full description.'},
-      {heading:'Questions to ask',text:'Ask for the exact medium, support, surface coating, date, dimensions and whether the work is framed. For works on paper, ask whether the medium is friable, meaning it can be disturbed by touch or static. Ask whether the artist or gallery has object-specific care instructions.'}
+      {heading:'Questions to ask',text:'Ask for the exact medium, support, surface coating, date and dimensions. For works on paper, ask whether the medium is friable, meaning it can be disturbed by touch or static. Ask whether the artist or gallery has object-specific care instructions.'}
     ],
     source:'artzy Art Collecting 101 — materials overview',
     note:generalDisclaimer,
@@ -43,7 +42,7 @@ export const GUIDES = {
     summary:'A print can be an original artwork made through a printmaking process or a reproduction of another image. The catalogue description should tell you which it is; the word “print” alone does not establish how the image was produced.',
     sections:[
       {heading:'Edition information',text:'For a limited edition, ask for the edition size and the individual number, commonly written as a fraction such as 12/50. Ask whether it is signed, dated and numbered by the artist, and whether it is an artist’s proof or another documented proof. An edition number is a description, not by itself a guarantee of authenticity or value.'},
-      {heading:'Production and condition',text:'Printmaking includes processes such as relief, intaglio, lithography, screenprinting and digital processes. Ask for the specific process where it is known, the paper or other support, and whether the work has been altered, trimmed or previously framed. Paper works are particularly vulnerable to light, handling, moisture and unsuitable framing materials.'}
+      {heading:'Production and condition',text:'Printmaking includes processes such as relief, intaglio, lithography, screenprinting and digital processes. Ask for the specific process where it is known, the paper or other support, and whether the work has been altered or trimmed. Paper works are particularly vulnerable to light, handling and moisture.'}
     ],
     source:'artzy Art Collecting 101 — print editions',
     note:'Edition practices differ by artist and process. Treat the artist or gallery’s written description and documentation as the source for a particular edition.',
@@ -52,26 +51,12 @@ export const GUIDES = {
       {title:'Canadian Conservation Institute — Basic care for works of art on paper',publisher:'Government of Canada',url:'https://www.canada.ca/en/conservation-institute/services/care-objects/paper-books/basic-care-art-paper.html'}
     ]
   },
-  framing: {
-    title:'Framing basics',
-    summary:'A frame should protect and support a work without putting pressure on its surface. The best approach depends on the medium, support, condition and display environment.',
-    sections:[
-      {heading:'Works on paper',text:'Ask about suitable matting, a spacer between the artwork and glazing, backing materials and attachment methods. Archival-quality materials can reduce risks from acidic materials and direct contact. Pastel, charcoal and other friable media need special care; some glazing and enclosure choices may be unsuitable.'},
-      {heading:'Paintings and objects',text:'Not every painting should automatically be placed behind glazing. Surface texture, varnish, media, condition and environmental risks affect the choice. Confirm frame depth, hanging hardware, weight, glazing, backing, delivery and installation responsibilities before approving a quote.'}
-    ],
-    source:'artzy Art Collecting 101 — framing overview',
-    note:generalDisclaimer,
-    sources:[
-      {title:'Canadian Conservation Institute — Paintings and polychrome surfaces',publisher:'Government of Canada',url:'https://www.canada.ca/en/conservation-institute/services/care-objects/fine-art.html'},
-      {title:'Canadian Conservation Institute — Caring for paper objects',publisher:'Government of Canada',url:'https://www.canada.ca/en/conservation-institute/services/preventive-conservation/guidelines-collections/paper-objects.html'}
-    ]
-  },
   care: {
     title:'Caring for artwork at home',
     summary:'Preventive care is mainly about reducing avoidable exposure to light, moisture, pollutants, heat and physical damage. The right conditions depend on the materials and current condition of the work.',
     sections:[
-      {heading:'Display location',text:'Avoid direct sunlight, fireplaces, radiators, heating and cooling vents, kitchens, bathrooms and damp basements. Keep artwork away from smoke, grease, food and drink. Avoid locations where doors, furniture or people may strike the frame.'},
-      {heading:'Handling and cleaning',text:'Handle a work as little as possible and support it securely when moving it. Do not spray cleaner onto glazing or use household products on an artwork. Do not dust the painted surface, remove the frame, flatten paper or attempt repairs unless the artist or a conservator has provided instructions.'}
+      {heading:'Display location',text:'Avoid direct sunlight, fireplaces, radiators, heating and cooling vents, kitchens, bathrooms and damp basements. Keep artwork away from smoke, grease, food and drink. Avoid locations where doors, furniture or people may make physical contact with the artwork.'},
+      {heading:'Handling and cleaning',text:'Handle a work as little as possible and support it securely when moving it. Do not spray cleaner onto an artwork or use household products on its surface. Do not dust the painted surface, flatten paper or attempt repairs unless the artist or a conservator has provided instructions.'}
     ],
     source:'artzy Art Collecting 101 — preventive care',
     note:'These are preventive principles, not a condition assessment. Ask a conservator about fragile, damaged, mould-affected or high-value works.',
@@ -156,7 +141,7 @@ export const GUIDES = {
     sections:[
       {heading:'Documents to request',text:'Ask what is known about the artist, title, date, medium, dimensions, previous owners, gallery or auction history, exhibitions, publications, condition and restoration. Request copies of relevant invoices, certificates, labels, records or artist-estate documentation where available. Ask the gallery to distinguish verified documentation from information reported by a previous owner.'},
       {heading:'Authenticity and appraisal',text:'An appraisal estimates value for a stated purpose; it is not the same as an authentication opinion. A signature or certificate by itself does not settle authenticity. For significant purchases, ask who is making the attribution, what evidence supports it, whether there are gaps in the history, and whether an independent specialist should be consulted.'},
-      {heading:'Condition',text:'Request a written condition description and disclose known damage, repairs, fading, tears, retouching or restoration. Ask for clear photographs, including the reverse and frame labels when appropriate. Do not remove or dismantle a work yourself to inspect it.'}
+      {heading:'Condition',text:'Request a written condition description and disclose known damage, repairs, fading, tears, retouching or restoration. Ask for clear photographs, including the reverse and any collection or gallery labels when available. Do not remove or dismantle a work yourself to inspect it.'}
     ],
     source:'artzy Art Collecting 101 — due diligence',
     note:'This is a buyer checklist, not an authentication service, valuation or legal opinion. artzy does not independently verify catalogue provenance or authenticity.',
@@ -170,7 +155,7 @@ export const GUIDES = {
     title:'Questions to ask before buying artwork',
     summary:'A clear written description and a written record of the transaction help you understand exactly what is being offered and what is included.',
     sections:[
-      {heading:'Artwork details',text:'Confirm the artist’s name, title, date, medium, support, dimensions, edition details where applicable, signature details and whether the frame is included. Ask whether the artwork is an original, an editioned print or a reproduction. Request a condition description and known restoration history.'},
+      {heading:'Artwork details',text:'Confirm the artist’s name, title, date, medium, support, dimensions, edition details where applicable, signature details and whether hanging hardware or other accessories are included. Ask whether the artwork is an original, an editioned print or a reproduction. Request a condition description and known restoration history.'},
       {heading:'Commercial terms',text:'Confirm the total price and currency, applicable taxes, deposit, payment timing, delivery, installation, insurance during transport, return policy, cancellation terms and who is responsible if the work is damaged. Ask for a written invoice or agreement that identifies the specific artwork and the agreed terms.'},
       {heading:'Rights and documentation',text:'Ask what documentation accompanies the work and what rights are included. Buying a physical artwork does not automatically transfer copyright or reproduction rights. Clarify any restrictions on photography, reproduction, public display or temporary loans in writing.'}
     ],

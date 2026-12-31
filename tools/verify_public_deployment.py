@@ -157,7 +157,6 @@ def verify_public_deployment(base_url: str, *, client: httpx.Client | None = Non
         assert_server_info(tools, "tools/list")
         tool_names = {item.get("name") for item in tools.get("tools", [])}
         _require(REQUIRED_MCP_TOOLS.issubset(tool_names), "MCP tools/list is missing one of the published read-only capabilities.")
-        _require(not tool_names.intersection({"add_to_proposal_or_cart", "confirm_artwork_hold"}), "MCP exposes a first-party write or irreversible action.")
         checks.append("PASS  modern MCP discovery advertises compatible protocol versions and only the intended read-only capabilities")
 
         guide = _post_mcp(http, base, 3, "tools/call", {

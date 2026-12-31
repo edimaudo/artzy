@@ -42,7 +42,7 @@ export const REFERENCE_ARTWORKS = [
     artworkNote:'Romano describes this original acrylic painting as a river in motion. Swirls of deep blue, teal and shifting purples collide and dissolve to suggest the force and turbulence of rushing water.',
     priceCAD:850, priceCheckedAt:'2026-12-25', listingCheckedAt:'2026-12-25', sourceImageVerified:true, rentEligible:null, rental:null, availability:'See current listing',
     imageUrl:'https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg',
-    imageFallbackUrl:'https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg?v=1765309722&width=1946',
+    imageFallbackUrl:'https://alexandraromanoart.com/cdn/shop/files/rn-image_picker_lib_temp_0a7bd489-31e2-4e4f-b270-99e70d6dcd41.jpg?v=1765208350&width=1946',
     source:'Saatchi Art Canada', providerName:'Saatchi Art Canada',
     sourceUrl:'https://www.saatchiart.com/en-ca/art/Painting-Rapids/809133/3014174/view',
     artistProfileUrl:'https://www.saatchiart.com/en-ca/aromanoart', imageCredit:'Saatchi Art listing image',
@@ -73,7 +73,7 @@ export const REFERENCE_ARTWORKS = [
   {
     id:'saatchi-distance-seascape-sunset', title:'Distance. Seascape Sunset', artist:'Alla Kallass', artistCountry:'Canada', city:'London, Ontario',
     medium:'Acrylic on cotton canvas', dimensions:{width:45.7,height:61,unit:'cm'}, style:'Abstract Seascape', yearCreated:2021,
-    artworkNote:'Kallass describes this original seascape as an acrylic painting on cotton canvas, finished with two coats of satin varnish. The sides are painted to complement the image, so the work is designed to hang without a frame.',
+    artworkNote:'Kallass describes this original seascape as an acrylic painting on cotton canvas, finished with two coats of satin varnish. The painted sides complement the image.',
     priceCAD:2004, priceCheckedAt:'2026-12-25', listingCheckedAt:'2026-12-25', sourceImageVerified:true, rentEligible:null, rental:null, availability:'See current listing',
     imageUrl:'https://images.saatchiart.com/saatchi/1868016/art/8802248/7865651-XJHDKFSH-7.jpg',
     source:'Saatchi Art Canada', providerName:'Saatchi Art Canada',
@@ -120,6 +120,38 @@ export function sanitizeArtworkImageUrl(value) {
   } catch { return ''; }
 }
 
+/** Resolve artzy's own curated listings through its same-origin image relay.
+ * This keeps marketplace/CDN hot-link rules out of the visitor's UI.
+ * Unknown connected-provider images retain their original validated HTTPS URL.
+ */
+export function artworkImageUrl(artwork) {
+  if (!artwork || typeof artwork.id !== 'string') return '';
+  const reference = REFERENCE_ARTWORKS.find((item) => item.id === artwork.id);
+  if (reference && reference.imageUrl === artwork.imageUrl) {
+    return `/artwork-image/${encodeURIComponent(reference.id)}`;
+  }
+  if (artwork.recordType === 'collection' && /^(ontario-art-|mac-art-)/.test(artwork.id) && artwork.imageUrl) {
+    return `/collection-image/${encodeURIComponent(artwork.id)}`;
+  }
+  return sanitizeArtworkImageUrl(artwork.imageUrl);
+}
+
+/** Return a second, artwork-specific source for a failed relay or CDN request.
+ * The original catalogue URL is always the fallback; an artist-hosted image,
+ * when explicitly supplied for that same work, takes precedence.
+ */
+export function artworkImageFallbackUrls(artwork) {
+  if (!artwork) return [];
+  const primary = artworkImageUrl(artwork);
+  const explicit = sanitizeArtworkImageUrl(artwork.imageFallbackUrl || '');
+  const original = sanitizeArtworkImageUrl(artwork.imageUrl || '');
+  return [...new Set([explicit,original].filter((url) => url && url !== primary))];
+}
+
+export function artworkImageFallbackUrl(artwork) {
+  return artworkImageFallbackUrls(artwork)[0] || '';
+}
+
 function sanitizeSourceUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return '';
   try {
@@ -136,6 +168,9 @@ function normalizeArtwork(record) {
   }
   const normalized = { ...record };
   normalized.imageClass = null;
+  normalized.recordType = record.recordType === 'collection' ? 'collection' : 'listing';
+  normalized.isForSale = record.isForSale === false ? false : true;
+  normalized.dimensionsText = typeof record.dimensionsText === 'string' ? record.dimensionsText.slice(0,120) : '';
   normalized.imageUrl = sanitizeArtworkImageUrl(record.imageUrl);
   normalized.imageFallbackUrl = sanitizeArtworkImageUrl(record.imageFallbackUrl) || null;
   normalized.sourceUrl = sanitizeSourceUrl(record.sourceUrl) || null;
@@ -164,123 +199,61 @@ function normalizeArtwork(record) {
   return normalized;
 }
 
-async function fetchSingleCatalogue(filters, endpoint, { signal, maxPages = 10 } = {}) {
-  const url = new URL(endpoint, window.location.href);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) throw new Error('The artwork catalogue URL must use HTTPS.');
-  if (url.username || url.password || url.hash || url.search) throw new Error('The artwork catalogue URL cannot contain credentials, query strings or fragments.');
-  const baseParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
-    if (value !== '' && value !== null && value !== undefined && value !== false) baseParams.set(key, String(value));
+/** Search artzy's built-in Canadian collection feed and the curated sale listings.
+ * Collection records are discovery material only and never show purchase controls.
+ */
+export async function fetchCatalogue(filters = {}, _unused = '', options = {}) {
+  const mode = ['all','listings','collection'].includes(options.mode) ? options.mode : 'all';
+  const page = Math.max(1, Math.min(5000, Number(options.page) || 1));
+  const pageSize = Math.max(1, Math.min(48, Number(options.pageSize) || 24));
+  const query = [filters.q || '', filters.medium || ''].filter(Boolean).join(' ').slice(0,160);
+  const allReferences = mode === 'collection' ? [] : filterRecords(REFERENCE_ARTWORKS.map(normalizeArtwork), filters);
+  const references = page === 1 ? allReferences : [];
+  const needsSaleFields = Boolean(filters.city || filters.style || filters.palette || filters.max_price !== '' && filters.max_price !== undefined || filters.max_rental_monthly_cad !== '' && filters.max_rental_monthly_cad !== undefined || filters.rent_eligible || filters.min_width_in !== '' || filters.max_width_in !== '' || filters.min_height_in !== '' || filters.max_height_in !== '');
+  if (mode === 'listings' || (mode === 'all' && needsSaleFields)) {
+    Object.defineProperties(references, {total:{value:references.length},hasMore:{value:false},page:{value:1},sourceAvailable:{value:true}});
+    return references;
   }
-  const records = [];
-  const ids = new Set();
-  const cursors = new Set();
-  let cursor = '';
-  const pageLimit = Math.max(1, Math.min(10, Number(maxPages) || 10));
-  for (let page = 0; page < pageLimit; page += 1) {
-    const pageUrl = new URL(url.href);
-    for (const [key, value] of baseParams) pageUrl.searchParams.set(key, value);
-    pageUrl.searchParams.set('limit', '100');
-    if (cursor) pageUrl.searchParams.set('cursor', cursor);
-    const response = await fetch(pageUrl, { headers: { Accept: 'application/json' }, credentials: 'omit', redirect:'error', signal });
-    if (!response.ok) throw new Error(`Catalogue request failed (${response.status}).`);
+  try {
+    const url = new URL('/api/catalogue/search', window.location.origin);
+    url.searchParams.set('q', query);
+    url.searchParams.set('page', String(page));
+    url.searchParams.set('page_size', String(pageSize));
+    url.searchParams.set('mode', mode);
+    const response = await fetch(url, {headers:{Accept:'application/json'},credentials:'same-origin',redirect:'error',signal:options.signal});
+    if (!response.ok) throw new Error(`Canadian collection search returned ${response.status}.`);
     const payload = await response.json();
-    const pageRecords = Array.isArray(payload) ? payload : payload.artworks;
-    if (!Array.isArray(pageRecords)) throw new Error('Catalogue response must contain an artworks array.');
-    if (pageRecords.length > 100) throw new Error('The catalogue returned more than 100 artworks in one page.');
-    for (const raw of pageRecords) {
-      const artwork = normalizeArtwork(raw);
-      // Marketplace entries must be traceable to an original listing and its image.
-      // Incomplete provider records are rejected rather than presented as real work.
-      if (!artwork.sourceUrl || !artwork.imageUrl || !artwork.artist || !artwork.medium) {
-        throw new Error('Each external artwork must include an artist, medium, original HTTPS listing URL and HTTPS artwork image URL. Incomplete records are not displayed.');
-      }
-      if (ids.has(artwork.id)) throw new Error(`The catalogue returned a duplicate artwork ID: ${artwork.id}.`);
-      ids.add(artwork.id);
-      records.push(artwork);
-      if (records.length > 1000) throw new Error('The catalogue returned more than 1,000 artworks. Narrow the search and try again.');
-    }
-    const nextCursor = !Array.isArray(payload) && typeof payload.nextCursor === 'string' ? payload.nextCursor.trim() : '';
-    if (!nextCursor) break;
-    if (cursors.has(nextCursor) || nextCursor.length > 500) throw new Error('The catalogue returned an invalid or repeated pagination cursor.');
-    cursors.add(nextCursor);
-    cursor = nextCursor;
-    if (page === pageLimit - 1) { records.truncated = true; break; }
+    const dynamicRecords = Array.isArray(payload.artworks) ? payload.artworks.map(normalizeArtwork) : [];
+    const dynamicFiltered = dynamicRecords.filter((item) => {
+      if (filters.medium && !String(item.medium || '').toLowerCase().includes(String(filters.medium).toLowerCase())) return false;
+      return true;
+    });
+    const combined = mode === 'all' ? [...(page === 1 ? references : []), ...dynamicFiltered] : dynamicFiltered;
+    const total = (mode === 'all' ? allReferences.length : 0) + Number(payload.total || 0);
+    Object.defineProperties(combined, {
+      total:{value:total,enumerable:false},
+      hasMore:{value:payload.hasMore === true,enumerable:false},
+      page:{value:page,enumerable:false},
+      sourceAvailable:{value:payload.sourceAvailable === true,enumerable:false},
+      source:{value:payload.source || 'Canadian public collections',enumerable:false}
+    });
+    return combined;
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    Object.defineProperties(allReferences, {
+      total:{value:allReferences.length,enumerable:false},
+      hasMore:{value:false,enumerable:false},
+      page:{value:1,enumerable:false},
+      sourceAvailable:{value:false,enumerable:false}
+    });
+    return allReferences;
   }
-  return records;
-}
-
-/** Return source-linked reference listings plus any connected provider results. */
-export async function fetchCatalogue(filters = {}, endpointOrSources = '', options = {}) {
-  const references = REFERENCE_ARTWORKS.map(normalizeArtwork);
-  const sources = Array.isArray(endpointOrSources)
-    ? endpointOrSources.filter((source) => source && source.enabled !== false && typeof source.catalogueUrl === 'string' && source.catalogueUrl.trim())
-    : endpointOrSources ? [{id:'legacy-gallery',name:'Gallery catalogue',catalogueUrl:endpointOrSources,enabled:true}] : [];
-  if (!sources.length) return filterRecords(references, filters);
-
-  const maxPagesPerSource = Math.max(1,Math.min(10,Math.floor(MAX_CATALOGUE_PAGE_REQUESTS / sources.length)));
-  const results = await Promise.allSettled(sources.map((source) => fetchSingleCatalogue(filters,source.catalogueUrl,{...options,maxPages:Math.min(options.maxPages || 10,maxPagesPerSource)})));
-  let truncated = false;
-  const successful = [];
-  const sourceErrors = [];
-  results.forEach((result,index) => {
-    const source = sources[index];
-    if (result.status === 'rejected') {
-      sourceErrors.push({providerId:source.id || `provider-${index + 1}`,providerName:source.name || 'Gallery source',message:result.reason?.message || 'Catalogue source unavailable.'});
-      return;
-    }
-    truncated = truncated || result.value.truncated === true;
-    for (const artwork of result.value) {
-      successful.push({
-        ...artwork,
-        providerId:source.id || `provider-${index + 1}`,
-        providerName:source.name || artwork.source || 'Gallery source',
-        providerArtworkId:artwork.providerArtworkId || artwork.id,
-        source:artwork.source || source.name || 'Gallery source',
-        sample:false
-      });
-    }
-  });
-  if (!Array.isArray(endpointOrSources) && sourceErrors.length) {
-    throw new Error(sourceErrors[0].message);
-  }
-
-  const combined = [...references, ...successful];
-  if (combined.length > MAX_COMBINED_CATALOGUE_RECORDS) {
-    combined.length = MAX_COMBINED_CATALOGUE_RECORDS;
-    truncated = true;
-  }
-
-  const idCounts = new Map();
-  for (const artwork of combined) idCounts.set(artwork.id,(idCounts.get(artwork.id) || 0) + 1);
-  const records = combined.map((artwork) => idCounts.get(artwork.id) > 1 && artwork.providerId
-    ? {...artwork,id:`${artwork.providerId}::${artwork.id}`}
-    : artwork);
-  const filtered = filterRecords(records,filters);
-  Object.defineProperty(filtered,'sourceErrors',{value:sourceErrors,enumerable:false,configurable:false});
-  Object.defineProperty(filtered,'truncated',{value:truncated,enumerable:false,configurable:false});
-  return filtered;
-}
-
-export async function testCatalogueConnection(endpoint, { signal } = {}) {
-  const url = new URL(endpoint, window.location.href);
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname))) throw new Error('The artwork catalogue URL must use HTTPS.');
-  if (url.username || url.password || url.hash || url.search) throw new Error('The artwork catalogue URL cannot contain credentials, query strings or fragments.');
-  url.searchParams.set('limit', '1');
-  const response = await fetch(url, { headers:{Accept:'application/json'}, credentials:'omit', redirect:'error', signal });
-  if (!response.ok) throw new Error(`Catalogue connection failed (${response.status}).`);
-  const payload = await response.json();
-  const records = Array.isArray(payload) ? payload : payload.artworks;
-  if (!Array.isArray(records)) throw new Error('The API responded, but its payload does not contain an artworks array.');
-  if (records.length > 1) throw new Error('The catalogue test endpoint should honour limit=1.');
-  if (records.length) normalizeArtwork(records[0]);
-  return { status:'connected', sampleCount:records.length, hasMore:Boolean(payload?.nextCursor), origin:url.origin };
 }
 
 function filterRecords(records, filters) {
   return records.filter((artwork) => {
     if (filters.q) {
-      const haystack = `${artwork.title} ${artwork.artist || ''} ${artwork.medium || ''} ${artwork.style || ''} ${artwork.source || ''}`.toLowerCase();
+      const haystack = `${artwork.title} ${artwork.artist || ''} ${artwork.medium || ''} ${artwork.style || ''} ${artwork.source || ''} ${artwork.dimensionsText || ''} ${artwork.seriesName || ''}`.toLowerCase();
       if (!haystack.includes(String(filters.q).toLowerCase())) return false;
     }
     if (filters.city && artwork.city !== filters.city) return false;

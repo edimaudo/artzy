@@ -62,7 +62,7 @@ export const ARTIST_PROFILES = [
     id:'alla-kallass', name:'Alla Kallass', location:'London, Ontario',
     practice:'Luminous landscapes · oil and acrylic',
     introduction:'Kallass is an oil painter based in London, Ontario. She describes her work as rooted in atmosphere, emotion and the natural world, and credits close study of Old Master paintings with deepening her attention to light, colour, gesture and composition.',
-    lookFor:'Distance. Seascape Sunset is an acrylic seascape on cotton canvas, finished with satin varnish and designed to hang without a frame. Look at how the horizon and colour shifts establish distance.',
+    lookFor:'Distance. Seascape Sunset is an acrylic seascape on cotton canvas, finished with satin varnish. Look at how the horizon and colour shifts establish distance.',
     learning:'A varnish is a protective final coating. It can also affect surface sheen, so the choice between matte, satin and gloss changes how light reflects from a painting.',
     featuredArtworkId:'saatchi-distance-seascape-sunset',
     profileUrl:'https://www.saatchiart.com/en-ca/allakallass'

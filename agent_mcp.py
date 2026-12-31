@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import json
-import asyncio
 import math
-import os
-import re
 import time
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-import httpx
+from catalogue_service import search_art_collection
+
 
 BASE_DIR = Path(__file__).resolve().parent
 GUIDES_PATH = BASE_DIR / "static" / "public" / "artzy-guides.json"
@@ -23,14 +21,9 @@ MAX_BODY_BYTES = 64_000
 MAX_RESULT_BYTES = 240_000
 MAX_PER_MINUTE = 90
 MAX_RATE_BUCKETS = 5000
-MAX_CATALOGUE_RECORDS = 100
-MAX_TOTAL_CATALOGUE_RECORDS = 100
-VALID_PALETTE = {
-    "blue", "green", "earth", "neutral", "red", "yellow", "pink",
-    "monochrome", "multicolour", "warm", "cool",
-}
+MAX_CATALOGUE_RECORDS = 24
 VALID_GUIDE_TOPICS = {
-    "mediums", "prints", "framing", "care", "lighting", "canadian_art",
+    "mediums", "prints", "care", "lighting", "canadian_art",
     "group_seven", "inuit_art", "indigenous_art", "provenance", "buying", "rent",
 }
 
@@ -39,36 +32,25 @@ VALID_GUIDE_TOPICS = {
 TOOLS = [
     {
         "name": "search_local_artworks",
-        "title": "Search Canadian artwork catalogue",
+        "title": "Search Canadian artwork collection",
         "description": (
-            "Search artzy's connected Canadian artwork catalogue. Only gallery-supplied "
-            "artwork facts and commercial terms are returned. Trade prices and private "
-            "project details are never exposed. If no live catalogue is configured, "
-            "the tool returns unavailable rather than sample inventory."
+            "Search artzy's built-in dynamic discovery catalogue of Canadian public collection records. "
+            "Results are public collection records for art discovery, not sales listings; they do not imply price, "
+            "availability, rental eligibility or purchase options."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "q": {"type": "string", "maxLength": 160, "description": "Title, artist, medium or style search."},
-                "city": {"type": "string", "maxLength": 100},
-                "style": {"type": "string", "maxLength": 100},
-                "medium": {"type": "string", "maxLength": 100},
-                "max_price": {"type": "number", "minimum": 0, "maximum": 10000000, "description": "Maximum purchase price in CAD."},
-                "max_rental_monthly_cad": {"type": "number", "minimum": 0, "maximum": 1000000},
-                "min_width_in": {"type": "number", "minimum": 0, "maximum": 10000},
-                "max_width_in": {"type": "number", "minimum": 0, "maximum": 10000},
-                "min_height_in": {"type": "number", "minimum": 0, "maximum": 10000},
-                "max_height_in": {"type": "number", "minimum": 0, "maximum": 10000},
-                "palette": {"type": "string", "enum": sorted(VALID_PALETTE)},
-                "rent_eligible": {"type": "boolean"},
+                "q": {"type": "string", "maxLength": 160, "description": "Artwork title, artist, medium or accession number."},
+                "medium": {"type": "string", "maxLength": 100, "description": "Artwork medium or material."},
             },
             "additionalProperties": False,
         },
     },
     {
         "name": "get_art_collecting_guide",
-        "title": "Retrieve Art Collecting 101 guide",
-        "description": "Retrieve artzy's public, source-linked Art Collecting 101 learning content.",
+        "title": "Retrieve art learning guide",
+        "description": "Retrieve an article from artzy's learning library.",
         "inputSchema": {
             "type": "object",
             "properties": {"topic": {"type": "string", "enum": sorted(VALID_GUIDE_TOPICS)}},
@@ -77,6 +59,7 @@ TOOLS = [
         },
     },
 ]
+
 _TOOL_NAMES = {item["name"] for item in TOOLS}
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
 
@@ -161,256 +144,28 @@ def _validate_args(name: str, args: Any) -> dict[str, Any]:
     return result
 
 
-def _validate_catalogue_url(value: str, label: str) -> str:
-    parsed = urlsplit(value)
-    local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
-    try:
-        parsed.port
-    except ValueError as exc:
-        raise ValueError(f"{label} contains an invalid port.") from exc
-    if (parsed.scheme != "https" and not local_http) or not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.query:
-        raise ValueError(f"{label} must be HTTPS and cannot contain credentials, query strings or fragments.")
-    return value
-
-
-def _catalogue_sources() -> list[dict[str, str]]:
-    """Read up to 20 server-side catalogue sources without storing provider secrets in JSON."""
-    raw_sources = os.getenv("ARTZY_CATALOGUE_SOURCES_JSON", "").strip()
-    if raw_sources:
-        try:
-            parsed_sources = json.loads(raw_sources)
-        except json.JSONDecodeError as exc:
-            raise ValueError("ARTZY_CATALOGUE_SOURCES_JSON must be valid JSON.") from exc
-        if not isinstance(parsed_sources, list) or not 1 <= len(parsed_sources) <= 20:
-            raise ValueError("ARTZY_CATALOGUE_SOURCES_JSON must contain between 1 and 20 provider records.")
-        output: list[dict[str, str]] = []
-        seen_ids: set[str] = set()
-        for index, source in enumerate(parsed_sources):
-            if not isinstance(source, dict):
-                raise ValueError(f"Catalogue source {index + 1} must be an object.")
-            source_id = str(source.get("id") or f"provider-{index + 1}").strip()[:64]
-            name = str(source.get("name") or "").strip()[:100]
-            url = source.get("url")
-            token_env = str(source.get("token_env") or "ARTZY_CATALOGUE_API_TOKEN").strip()
-            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source_id) or source_id in seen_ids:
-                raise ValueError(f"Catalogue source {index + 1} has an invalid or duplicate id.")
-            if not name or not isinstance(url, str) or not url.strip():
-                raise ValueError(f"Catalogue source {index + 1} requires a name and URL.")
-            if not re.fullmatch(r"[A-Z][A-Z0-9_]{2,100}", token_env):
-                raise ValueError(f"Catalogue source {index + 1} has an invalid token_env name.")
-            output.append({"id": source_id, "name": name, "url": _validate_catalogue_url(url.strip(), f"Catalogue source {source_id} URL"), "token_env": token_env})
-            seen_ids.add(source_id)
-        return output
-
-    legacy_url = os.getenv("ARTZY_CATALOGUE_API_URL", "").strip()
-    if not legacy_url:
-        return []
-    return [{
-        "id": "legacy-gallery", "name": "Gallery catalogue",
-        "url": _validate_catalogue_url(legacy_url, "ARTZY_CATALOGUE_API_URL"),
-        "token_env": "ARTZY_CATALOGUE_API_TOKEN",
-    }]
-
-
-def _catalogue_url() -> str | None:
-    """Backward-compatible accessor retained for existing integrations."""
-    sources = _catalogue_sources()
-    return sources[0]["url"] if sources else None
-
-
-def _safe_public_image(value: Any) -> str | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    parsed = urlsplit(value.strip())
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-        return None
-    return value.strip()[:1200]
-
-
-def _public_artwork(raw: Any) -> dict[str, Any] | None:
-    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"].strip() or not isinstance(raw.get("title"), str) or not raw["title"].strip():
-        return None
-    item: dict[str, Any] = {"id": raw["id"][:160], "title": raw["title"][:300]}
-    for field, limit in (("artist", 160), ("medium", 160), ("style", 120), ("city", 100), ("availability", 200), ("source", 200)):
-        if isinstance(raw.get(field), str) and raw[field].strip():
-            item[field] = raw[field].strip()[:limit]
-    dimensions = raw.get("dimensions")
-    if isinstance(dimensions, dict):
-        width, height, unit = dimensions.get("width"), dimensions.get("height"), dimensions.get("unit", "in")
-        if isinstance(width, (int, float)) and not isinstance(width, bool) and math.isfinite(width) and width > 0 and isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and height > 0 and isinstance(unit, str) and unit.lower() in {"in", "inch", "inches", "cm", "centimetre", "centimetres", "centimeter", "centimeters", "mm", "ft", "feet"}:
-            item["dimensions"] = {"width": width, "height": height, "unit": unit.lower()}
-    palette = raw.get("palette")
-    if isinstance(palette, list):
-        item["palette"] = sorted({tag.strip().lower() for tag in palette if isinstance(tag, str) and tag.strip().lower() in VALID_PALETTE})
-    for field in ("priceCAD",):
-        value = raw.get(field)
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0:
-            item[field] = value
-    # Trade pricing is intentionally excluded from the public MCP catalogue.
-    if isinstance(raw.get("rentEligible"), bool):
-        item["rentEligible"] = raw["rentEligible"]
-    rental = raw.get("rental")
-    if isinstance(rental, dict):
-        monthly, credit = rental.get("monthlyCAD"), rental.get("purchaseCreditCAD")
-        safe_rental: dict[str, Any] = {}
-        if isinstance(monthly, (int, float)) and not isinstance(monthly, bool) and math.isfinite(monthly) and monthly >= 0:
-            safe_rental["monthlyCAD"] = monthly
-        if isinstance(credit, (int, float)) and not isinstance(credit, bool) and math.isfinite(credit) and credit >= 0:
-            safe_rental["purchaseCreditCAD"] = credit
-        if safe_rental:
-            item["rental"] = safe_rental
-    image = _safe_public_image(raw.get("imageUrl"))
-    listing = raw.get("sourceUrl")
-    safe_listing = None
-    if isinstance(listing, str) and listing.strip():
-        parsed_listing = urlsplit(listing.strip())
-        if parsed_listing.scheme == "https" and parsed_listing.hostname and not parsed_listing.username and not parsed_listing.password:
-            safe_listing = listing.strip()[:1200]
-    # Public artwork discovery is visual and source-grounded. Reject incomplete
-    # provider objects instead of emitting records that cannot be identified or
-    # checked against an original listing.
-    if not item.get("artist") or not item.get("medium") or not image or not safe_listing:
-        return None
-    item["imageUrl"] = image
-    item["sourceUrl"] = safe_listing
-    provenance = raw.get("provenance")
-    if isinstance(provenance, str) and provenance.strip():
-        item["provenance"] = provenance.strip()[:1500]
-    return item
-
-
 async def _search_catalogue(args: dict[str, Any]) -> dict[str, Any]:
+    """Search artzy's built-in public art collection source; no gallery API keys are needed."""
+    query = " ".join(value for value in (args.get("q", ""), args.get("medium", "")) if value).strip()[:160]
     try:
-        sources = _catalogue_sources()
-    except ValueError as exc:
-        return {"status": "unavailable", "message": str(exc), "count": 0, "artworks": []}
-    if not sources:
+        result = await search_art_collection(query=query, page=1, page_size=MAX_CATALOGUE_RECORDS)
+    except Exception as exc:  # fail closed without exposing upstream response details
         return {
             "status": "unavailable",
-            "message": (
-                "Live catalogue search is not configured for remote agent access. "
-                "Configure ARTZY_CATALOGUE_SOURCES_JSON (or the legacy ARTZY_CATALOGUE_API_URL). "
-                "No sample artworks are presented as live inventory."
-            ),
+            "message": f"The public artwork catalogue could not be refreshed ({type(exc).__name__}).",
             "count": 0,
+            "total": 0,
             "artworks": [],
         }
-
-    params = {key: value for key, value in args.items() if key in {
-        "q", "city", "style", "medium", "max_price", "max_rental_monthly_cad",
-        "min_width_in", "max_width_in", "min_height_in", "max_height_in", "palette", "rent_eligible",
-    }}
-    params["limit"] = MAX_CATALOGUE_RECORDS
-
-    def inches(value: Any, unit: Any) -> float | None:
-        factors = {"in": 1.0, "inch": 1.0, "inches": 1.0, "cm": 1 / 2.54,
-                   "centimetre": 1 / 2.54, "centimetres": 1 / 2.54,
-                   "centimeter": 1 / 2.54, "centimeters": 1 / 2.54,
-                   "mm": 1 / 25.4, "ft": 12.0, "feet": 12.0}
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or not isinstance(unit, str):
-            return None
-        factor = factors.get(unit.lower())
-        return float(value) * factor if factor is not None else None
-
-    def matches(item: dict[str, Any]) -> bool:
-        if args.get("rent_eligible") is True and item.get("rentEligible") is not True:
-            return False
-        if "q" in args:
-            haystack = " ".join(str(item.get(field, "")) for field in ("title", "artist", "medium", "style")).casefold()
-            if args["q"].casefold() not in haystack:
-                return False
-        if any(field in args and str(item.get(field, "")).casefold() != args[field].casefold() for field in ("city", "style", "medium")):
-            return False
-        if "max_price" in args and item.get("priceCAD", math.inf) > args["max_price"]:
-            return False
-        if "max_rental_monthly_cad" in args and (item.get("rentEligible") is not True or item.get("rental", {}).get("monthlyCAD", math.inf) > args["max_rental_monthly_cad"]):
-            return False
-        if "palette" in args and args["palette"] not in item.get("palette", []):
-            return False
-        dimensions = item.get("dimensions") or {}
-        width = inches(dimensions.get("width"), dimensions.get("unit"))
-        height = inches(dimensions.get("height"), dimensions.get("unit"))
-        if "min_width_in" in args and (width is None or width < args["min_width_in"]):
-            return False
-        if "max_width_in" in args and (width is None or width > args["max_width_in"]):
-            return False
-        if "min_height_in" in args and (height is None or height < args["min_height_in"]):
-            return False
-        if "max_height_in" in args and (height is None or height > args["max_height_in"]):
-            return False
-        return True
-
-    async def fetch_source(session: httpx.AsyncClient, source: dict[str, str], semaphore: asyncio.Semaphore) -> tuple[dict[str, str], list[dict[str, Any]], str | None]:
-        async with semaphore:
-            headers = {"Accept": "application/json"}
-            token = os.getenv(source["token_env"], "").strip()
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-            try:
-                response = await session.get(source["url"], params=params, headers=headers)
-                if 300 <= response.status_code < 400:
-                    return source, [], "The provider redirected the request; artzy refused to follow it."
-                response.raise_for_status()
-                if len(response.content) > 2_000_000:
-                    return source, [], "The provider response exceeded 2 MB."
-                payload = response.json()
-                records = payload if isinstance(payload, list) else payload.get("artworks") if isinstance(payload, dict) else None
-                if not isinstance(records, list):
-                    return source, [], "The response must contain an artworks array."
-                if len(records) > MAX_CATALOGUE_RECORDS:
-                    return source, [], "The provider returned more than 100 records. Narrow the search."
-                output: list[dict[str, Any]] = []
-                seen: set[str] = set()
-                for raw in records:
-                    item = _public_artwork(raw)
-                    if item is None:
-                        continue
-                    original_id = item["id"]
-                    if original_id in seen:
-                        return source, [], "The provider returned a duplicate artwork ID."
-                    seen.add(original_id)
-                    item["providerId"] = source["id"]
-                    item["providerName"] = source["name"]
-                    item["providerArtworkId"] = original_id
-                    item["source"] = item.get("source") or source["name"]
-                    if matches(item):
-                        output.append(item)
-                return source, output, None
-            except (httpx.HTTPError, json.JSONDecodeError) as exc:
-                return source, [], f"The provider could not be queried ({type(exc).__name__})."
-
-    semaphore = asyncio.Semaphore(5)
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0), follow_redirects=False, limits=httpx.Limits(max_connections=8, max_keepalive_connections=4)) as session:
-            results = await asyncio.gather(*(fetch_source(session, source, semaphore) for source in sources))
-    except httpx.HTTPError as exc:
-        return {"status": "failed", "message": f"The catalogue sources could not be queried ({type(exc).__name__}).", "count": 0, "artworks": []}
-
-    source_errors: list[dict[str, str]] = []
-    successful_records: list[dict[str, Any]] = []
-    for source, items, error in results:
-        if error:
-            source_errors.append({"providerId": source["id"], "providerName": source["name"], "message": error})
-        else:
-            successful_records.extend(items)
-    truncated = len(successful_records) > MAX_TOTAL_CATALOGUE_RECORDS
-    artworks = successful_records[:MAX_TOTAL_CATALOGUE_RECORDS]
-
-    if not artworks and source_errors:
-        return {"status": "failed", "message": "No configured catalogue source could be reached. " + " ".join(f"{item['providerName']}: {item['message']}" for item in source_errors), "count": 0, "artworks": [], "sourceErrors": source_errors}
-
-    # Provider-local IDs are namespaced only on collision; original IDs remain available for routing requests.
-    id_counts: dict[str, int] = {}
-    for item in artworks:
-        id_counts[item["id"]] = id_counts.get(item["id"], 0) + 1
-    for item in artworks:
-        if id_counts[item["id"]] > 1:
-            item["id"] = f"{item['providerId']}::{item['id']}"
     return {
-        "status": "live", "count": len(artworks), "artworks": artworks,
-        "sourcesQueried": len(sources), "sourceErrors": source_errors,
-        "truncated": truncated,
-        "source": "connected gallery and artist catalogues"
+        "status": "succeeded",
+        "source": result.get("source"),
+        "sourceUrl": result.get("sourceUrl"),
+        "count": len(result.get("artworks", [])),
+        "total": result.get("total", 0),
+        "hasMore": result.get("hasMore", False),
+        "artworks": result.get("artworks", []),
+        "note": "Public collection records support discovery and education. They are not sales listings. The eight source-linked sales records are kept separately in artzy Marketplace.",
     }
 
 

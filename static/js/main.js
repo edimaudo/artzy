@@ -1,18 +1,15 @@
-import { REFERENCE_ARTWORKS, fetchCatalogue, getArtworkById, dimensionsLabel, sanitizeArtworkImageUrl, hasConfirmedRentalOffer } from './data/catalogue.js';
+import { REFERENCE_ARTWORKS, fetchCatalogue, getArtworkById, dimensionsLabel, sanitizeArtworkImageUrl, artworkImageUrl, artworkImageFallbackUrl, artworkImageFallbackUrls, hasConfirmedRentalOffer } from './data/catalogue.js';
 import { ARTIST_PROFILES } from './data/artists.js';
 import { getGuide, GUIDE_GROUPS } from './data/guides.js';
 import { SiteActions, ACTION_DEFINITIONS } from './core/actions.js';
 import { ArtzyAgentRuntime } from './core/agent-runtime.js';
 import { PeerNetworkClient } from './core/peer-network.js';
-import { ensureProjectAlternatives, syncActiveProposal, getOrCreateProposalRecord } from './core/projects.js';
-import { buildGalleryRequestRecord, refreshGalleryRequest, cancelGalleryRequest } from './core/gallery-requests.js';
 import { createArtzyBackup, parseArtzyBackup } from './core/backup.js';
 import { getProviderDefaults, getActiveProvider, isProviderReady, chatCompletion } from './core/router.js';
-import { initializeStorage, flushStorageWrites, getStorageStatus, getPreferences, savePreferences, getSettings, saveSettings, clearProviderCredentials, getCollection, saveCollection, getProjects, saveProjects, getGalleryRequests, saveGalleryRequests } from './core/storage.js';
+import { initializeStorage, flushStorageWrites, getStorageStatus, getPreferences, savePreferences, getSettings, saveSettings, clearProviderCredentials, getCollection, saveCollection, getAcquisitionSelection, saveAcquisitionSelection } from './core/storage.js';
 
 // Hydrate the origin-local IndexedDB before any synchronous UI reads occur.
 const initialStorageStatus = await initializeStorage();
-import { getProviderConnections, getFramingProviders, getGalleryRequestEndpoint } from './core/providers.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -47,14 +44,6 @@ let reviewResolve = null;
 let toastTimer = null;
 let currentFilters = {};
 
-function getCurrentAcquisitionSelection(create = false) {
-  const projects = getProjects();
-  const {proposal,changed} = getOrCreateProposalRecord(projects,{create});
-  if (!proposal) return null;
-  if (changed) saveProjects(projects);
-  return proposal;
-}
-
 const artActions = new SiteActions({
   getCurrentArtworkId:() => currentArtwork?.id || null,
   getSelectedMode:() => acquisitionMode,
@@ -70,7 +59,7 @@ window.__artzySiteActions = artActions;
 // must not prevent navigation, search, settings or other local interactions.
 // Seed the runtime with the same local action definitions synchronously, then
 // replace them with the published registerActions module if it loads correctly.
-let actionManifest = { peer_policy:{mode:'open',deny_origins:[]}, networks:[{name:'artzy',front_man:'gallery_curator'}], linking:{protocol:'nsdeploy-link/v1',imports:[{network:'artzy',reference:'framing_logistics_network',callers:['gallery_curator'],status:'pending'}]} };
+let actionManifest = { peer_policy:{mode:'open',deny_origins:[]}, networks:[{name:'artzy',front_man:'gallery_curator'}] };
 const actionManifestPromise = (async () => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(),4000);
@@ -130,81 +119,38 @@ const actionRegistrationPromise = (async () => {
   }
 })();
 
+const peerClient = new PeerNetworkClient({
+  consent:showPeerConsent,
+  onEvent:(event) => {
+    executionEvents.unshift({...event, at:new Date().toISOString()});
+    executionEvents = executionEvents.slice(0,40);
+  }
+});
+
 const runtime = new ArtzyAgentRuntime({
   actions:artActions,
   registeredActions:registeredSiteActions,
   requestConsent:showPeerConsent,
-  getPeerUrl:(reference) => {
-    if (reference !== 'framing_logistics_network') return '';
-    const providers = getFramingProviders(getSettings());
-    const configuredPeer = document.documentElement.dataset.framingNetworkUrl || '';
-    if (configuredPeer) return configuredPeer;
-    const sourceProvider = providers.find((item) => item.id === currentArtwork?.providerId);
-    const selected = sourceProvider || (providers.length === 1 ? providers[0] : null);
-    return document.documentElement.dataset.framingNetworkUrl || selected?.framingNetworkUrl || '';
-  },
   onToolEvent:(event) => {
-    executionEvents.unshift({ ...event, at:event.at || new Date().toISOString() });
-    executionEvents = executionEvents.slice(0, 40);
+    executionEvents.unshift({...event, at:event.at || new Date().toISOString()});
+    executionEvents = executionEvents.slice(0,40);
   },
   onToolResult:(result, metadata = {}) => {
     if (Array.isArray(result?.artworks)) {
       currentCatalogue = result.artworks;
       appendSearchCards(result.artworks);
     }
-    if (metadata.peerNetwork === 'framing_logistics_network' && result?.status === 'succeeded') {
-      const artworkId = result.sharedFields?.artwork_id || result.artworkId;
-      const artwork = findArtwork(artworkId) || currentArtwork;
-      if (artwork) { storeFramingQuoteInAcquisition(result, artwork); showToast('Framing quote received.'); }
+    if (metadata.action === 'save_acquisition_selection' && result?.status === 'succeeded') {
+      updateAcquisitionButton();
+      if (activeView === 'collection') renderCollection();
     }
   }
 });
 
-const peerClient = new PeerNetworkClient({
-  consent:showPeerConsent,
-  onEvent:(event) => {
-    executionEvents.unshift({ ...event, at:new Date().toISOString() });
-    executionEvents = executionEvents.slice(0, 40);
-  }
-});
-
-runtime.setPeerNetworkRunner(async (args, context = {}) => {
-  const settings = getSettings();
-  const artwork = findArtwork(args.artwork_id);
-  if (!artwork) return {status:'failed',message:'The selected artwork is not in the current catalogue.'};
-  if (artwork.sample === true) return {status:'unavailable',message:'Preview-only artwork cannot receive a framing quote.'};
-  const framingProviders = getFramingProviders(settings);
-  const configuredPeer = document.documentElement.dataset.framingNetworkUrl || '';
-  const sourceProvider = framingProviders.find((item) => item.id === artwork.providerId);
-  const provider = sourceProvider || (framingProviders.length === 1 ? framingProviders[0] : null);
-  const networkUrl = context.networkUrl || configuredPeer || provider?.framingNetworkUrl || '';
-  if (!networkUrl) return {status:'unavailable',message:'No framing or logistics service is connected; no external site was contacted.'};
-  return peerClient.requestFramingQuote({
-    networkUrl,
-    partner:configuredPeer ? 'Queen West Custom Framing & Courier' : (provider?.name || 'Framing and logistics provider'),
-    artwork,
-    frame:args.frame,
-    glazing:args.glazing,
-    deliveryCity:args.delivery_city,
-    slyData:context.slyData || {},
-    budget:context.budget || null,
-    deadline:context.deadline || context.budget?.deadline || 0,
-    sourceManifest:context.sourceManifest || null,
-    peerPath:context.peerPath || [],
-    runNetwork:(network,front,prompt,slyData = {},budget = null,peerContext = {}) => runtime.runExternalNetwork(network,front,prompt,{slyData,budget,manifest:peerContext.manifest,networkLinks:peerContext.networkLinks,linkDeclarations:peerContext.linkDeclarations,peerPath:peerContext.peerPath})
-  });
-});
 runtime.setRemoteNetworkRunner(async ({networkUrl,request,slyData = {},budget = null,deadline = 0,sourceManifest = null,peerPath = []}) => peerClient.loadAndRunNetwork({
-  networkUrl,
-  request,
-  partner:'Linked peer agent network',
+  networkUrl, request, partner:'Linked peer agent network',
   purpose:'Load and run the linked network locally in the artzy browser.',
-  fields:[],
-  slyData,
-  budget,
-  deadline:deadline || budget?.deadline || 0,
-  sourceManifest,
-  peerPath,
+  fields:[], slyData, budget, deadline:deadline || budget?.deadline || 0, sourceManifest, peerPath,
   runNetwork:(network,front,prompt,privateContext = {},sharedBudget = null,peerContext = {}) => runtime.runExternalNetwork(network,front,prompt,{slyData:privateContext,budget:sharedBudget,manifest:peerContext.manifest,networkLinks:peerContext.networkLinks,linkDeclarations:peerContext.linkDeclarations,peerPath:peerContext.peerPath})
 }));
 
@@ -255,6 +201,8 @@ function setView(view, {historyMode = 'push'} = {}) {
     if (current) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
   });
   if (view === 'landing') renderLandingPage();
+  if (view === 'discover') void loadCatalogue(currentFilters);
+  if (view === 'artists') void loadArtists($('#artist-search-input')?.value || '');
   if (view === 'artists') renderArtists($('#artist-search-input')?.value || '');
   if (view === 'collection') renderCollection();
   if (view === 'learn') renderLearnPage();
@@ -273,10 +221,16 @@ function routeFromLocation() {
   return {view:routes[path.replace(/\/$/,'') || '/'] || 'discover',artworkId:''};
 }
 
-function restoreLocation() {
+async function restoreLocation() {
   const route = routeFromLocation();
   if (route.view === 'workspace' && route.artworkId) {
-    const artwork = findArtwork(route.artworkId);
+    let artwork = findArtwork(route.artworkId);
+    if (!artwork && (route.artworkId.startsWith('ontario-art-') || route.artworkId.startsWith('mac-art-'))) {
+      try {
+        const response = await fetch(`/api/catalogue/artwork/${encodeURIComponent(route.artworkId)}`,{credentials:'same-origin',headers:{Accept:'application/json'}});
+        if (response.ok) { artwork = await response.json(); currentCatalogue.push(artwork); }
+      } catch { /* Fall through to the normal route recovery. */ }
+    }
     if (artwork) {
       selectArtwork(route.artworkId,{navigate:false});
       setView('workspace',{historyMode:'none'});
@@ -308,73 +262,160 @@ function favouriteButtonHtml(artwork, context = 'card') {
 }
 
 function getCardHtml(artwork, actionLabel = 'Explore this artwork') {
-  const imageUrl = sanitizeArtworkImageUrl(artwork.imageUrl);
+  const imageUrl = artworkImageUrl(artwork);
   const artist = artwork.artist || 'Artist not listed';
-  const dims = dimensionsLabel(artwork);
+  const dims = dimensionsLabel(artwork) || artwork.dimensionsText || '';
   const year = Number.isInteger(artwork.yearCreated) ? String(artwork.yearCreated) : '';
   const metadata = [artwork.medium, year, dims].filter(Boolean).join(' · ');
-  const price = Number.isFinite(artwork.priceCAD)
-    ? `<span class="card-price">CA$${artwork.priceCAD.toLocaleString('en-CA')}</span>`
-    : '<span class="card-price">Price on listing</span>';
-  const fallbackUrl = sanitizeArtworkImageUrl(artwork.imageFallbackUrl || '');
+  const isCollectionRecord = artwork.isForSale === false || artwork.recordType === 'collection';
+  const price = isCollectionRecord
+    ? '<span class="card-price">Public collection</span>'
+    : Number.isFinite(artwork.priceCAD)
+      ? `<span class="card-price">CA$${artwork.priceCAD.toLocaleString('en-CA')}</span>`
+      : '<span class="card-price">Price not supplied</span>';
+  const fallbackUrls = artworkImageFallbackUrls(artwork);
   return `<article class="art-card">
     <a class="art-card-main" href="/artwork/${encodeURIComponent(artwork.id)}" data-artwork="${escapeHTML(artwork.id)}" aria-label="${escapeHTML(actionLabel)}: ${escapeHTML(artwork.title)} by ${escapeHTML(artist)}">
-      <span class="art-image ${imageUrl ? 'has-image' : 'image-unavailable'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrl ? ` data-fallback-src="${escapeHTML(fallbackUrl)}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" decoding="async">` : ''}</span>
+      <span class="art-image ${imageUrl ? 'has-image' : 'no-image'}">${imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrls.length ? ` data-fallback-urls="${escapeHTML(JSON.stringify(fallbackUrls))}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist)}" loading="lazy" decoding="async">` : ''}</span>
       <span class="art-card-copy"><strong class="art-title">${escapeHTML(artwork.title)}</strong><span class="art-artist">${escapeHTML(artist)}</span>${metadata ? `<span class="card-meta">${escapeHTML(metadata)}</span>` : ''}<span class="art-card-bottom">${price}<span class="card-open-label">Explore artwork →</span></span></span>
     </a>
     ${favouriteButtonHtml(artwork)}
   </article>`;
 }
 
-function renderArtists(query = '') {
+let dynamicArtists = [];
+let artistPage = 1;
+let artistHasMore = false;
+let artistTotal = 0;
+let artistQuery = '';
+let artistSearchTimer = null;
+
+function renderArtists(query = '', append = false) {
   const grid = $('#artist-grid');
   if (!grid) return;
   const needle = String(query || '').trim().toLocaleLowerCase();
   const terms = needle.split(/\s+/).filter(Boolean);
-  const results = ARTIST_PROFILES.filter((artist) => {
+  const curated = ARTIST_PROFILES.filter((artist) => {
     if (!terms.length) return true;
     const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
-    const haystack = [artist.name, artist.location, artist.practice, artist.introduction, artist.learning, artist.lookFor,
-      artwork?.title, artwork?.medium, artwork?.movement, artwork?.technique].filter(Boolean).join(' ').toLocaleLowerCase();
+    const haystack = [artist.name,artist.location,artist.practice,artist.introduction,artist.learning,artist.lookFor,artwork?.title,artwork?.medium].filter(Boolean).join(' ').toLocaleLowerCase();
     return terms.every((term) => haystack.includes(term));
-  });
-  grid.innerHTML = results.map((artist) => {
-    const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
-    const imageUrl = sanitizeArtworkImageUrl(artwork?.imageUrl || '');
-    const fallbackUrl = sanitizeArtworkImageUrl(artwork?.imageFallbackUrl || '');
-    const image = imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrl ? ` data-fallback-src="${escapeHTML(fallbackUrl)}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" decoding="async">` : '';
-    const caption = artwork ? `<span class="artist-image-label"><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML([artwork.medium, artwork.yearCreated].filter(Boolean).join(' · '))}</span></span>` : '';
-    const introduction = artist.introduction || 'A background statement has not been supplied for this artist.';
-    const materials = artist.learning || 'Material and process details have not been supplied for this artist.';
-    return `<article class="artist-card">
-      <div class="artist-feature-image${imageUrl ? ' has-image' : ' image-unavailable'}">${image}${caption}</div>
-      <div class="artist-card-body">
-        <p class="artist-location">${escapeHTML(artist.location || 'Location not supplied')}</p>
-        <h2>${escapeHTML(artist.name)}</h2>
-        <p class="artist-practice">${escapeHTML(artist.practice || 'Practice details not supplied')}</p>
-        <section class="artist-info-block"><h3>Background and practice</h3><p class="artist-introduction">${escapeHTML(introduction)}</p></section>
-        <section class="artist-info-block artist-materials-block"><h3>Materials and approach</h3><p>${escapeHTML(materials)}</p></section>
-        <div class="artist-card-actions"><a href="${escapeHTML(artist.profileUrl)}" target="_blank" rel="noopener noreferrer">Artist profile ↗</a><button type="button" class="button secondary small" data-artist-marketplace="${escapeHTML(artist.name)}">Explore artworks</button></div>
-      </div>
-    </article>`;
+  }).map((artist) => ({...artist,profileType:'curated'}));
+  const external = dynamicArtists.filter((artist) => !ARTIST_PROFILES.some((item) => item.name.toLocaleLowerCase() === String(artist.name || '').toLocaleLowerCase()));
+  const records = [...curated,...external];
+  const html = records.map((artist) => {
+    const artwork = artist.profileType === 'curated'
+      ? REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId)
+      : {id:artist.featuredArtworkId,title:artist.featuredArtworkTitle || 'Artwork in a Canadian public collection',medium:artist.featuredArtworkMedium || '',yearCreated:artist.featuredArtworkYear,imageUrl:artist.imageUrl,sourceUrl:artist.sourceUrl,recordType:'collection',isForSale:false};
+    const imageUrl = artwork ? artworkImageUrl(artwork) : '';
+    const fallbackUrls = artwork ? artworkImageFallbackUrls(artwork) : [];
+    const image = imageUrl ? `<img src="${escapeHTML(imageUrl)}"${fallbackUrls.length ? ` data-fallback-urls="${escapeHTML(JSON.stringify(fallbackUrls))}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artist.name)}" loading="lazy" decoding="async">` : '';
+    const caption = artwork ? `<span class="artist-image-label"><strong>${escapeHTML(artwork.title)}</strong><span>${escapeHTML([artwork.medium,artwork.yearCreated].filter(Boolean).join(' · '))}</span></span>` : '';
+    const introduction = artist.introduction || 'A biographical statement is not supplied in the public collection record.';
+    const materials = artist.learning || artist.practice || 'The public collection records these works under the mediums shown below.';
+    const location = artist.location || 'Location not supplied';
+    const profileLink = artist.profileUrl ? `<a href="${escapeHTML(artist.profileUrl)}" target="_blank" rel="noopener noreferrer">Artist profile ↗</a>` : `<a href="${escapeHTML(artist.sourceUrl || 'https://macm.org/collection/')}" target="_blank" rel="noopener noreferrer">Collection record ↗</a>`;
+    const count = Number.isFinite(artist.artworkCount) ? `<p class="artist-work-count">${artist.artworkCount} recorded works in this collection</p>` : '';
+    return `<article class="artist-card"><div class="artist-feature-image${imageUrl ? ' has-image' : ' no-image'}">${image}${caption}</div><div class="artist-card-body"><p class="artist-location">${escapeHTML(location)}</p><h2>${escapeHTML(artist.name)}</h2><p class="artist-practice">${escapeHTML(artist.practice || 'Practice details not supplied')}</p><section class="artist-info-block"><h3>Background and practice</h3><p class="artist-introduction">${escapeHTML(introduction)}</p></section><section class="artist-info-block artist-materials-block"><h3>Materials and approach</h3><p>${escapeHTML(materials)}</p></section>${count}<div class="artist-card-actions">${profileLink}<button type="button" class="button secondary small" data-artist-marketplace="${escapeHTML(artist.name)}">Explore artworks</button></div></div></article>`;
   }).join('');
-  $('#artist-empty').hidden = results.length > 0;
-  $('#artist-search-status').textContent = needle ? `${results.length} artist${results.length === 1 ? '' : 's'} found` : '';
+  grid.innerHTML = append ? grid.innerHTML + html : html;
+  $('#artist-empty').hidden = grid.children.length > 0;
+  $('#artist-search-status').textContent = needle ? `${curated.length + external.length} artist records found` : '';
+  const summary = $('#artist-results-summary');
+  if (summary) summary.textContent = `${grid.children.length.toLocaleString('en-CA')} shown${artistTotal ? ` · ${artistTotal.toLocaleString('en-CA')} artist records in the collection` : ''}.`;
+  const more = $('#artist-load-more');
+  if (more) more.hidden = !artistHasMore;
 }
 
-async function loadCatalogue(filters = currentFilters) {
-  $('#catalogue-empty').hidden = true;
-  $('#art-grid').innerHTML = '<p class="settings-help">Loading artwork…</p>';
+async function loadArtists(query = '') {
+  artistQuery = String(query || '').trim();
+  artistPage = 1;
+  dynamicArtists = [];
+  artistHasMore = false;
+  const grid = $('#artist-grid');
+  if (grid) grid.innerHTML = '<p class="settings-help">Loading artists…</p>';
   try {
-    const results = await fetchCatalogue(filters, []);
-    currentCatalogue = results;
-    renderCatalogue(results, false);
-  } catch (error) {
+    const url = new URL('/api/artists/search',window.location.origin);
+    url.searchParams.set('q',artistQuery);
+    url.searchParams.set('page','1');
+    url.searchParams.set('page_size','24');
+    const response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});
+    if (!response.ok) throw new Error('Artist directory could not be loaded.');
+    const data = await response.json();
+    dynamicArtists = Array.isArray(data.artists) ? data.artists : [];
+    artistTotal = Number(data.total || 0);
+    artistHasMore = data.hasMore === true;
+  } catch {
+    artistTotal = 0;
+    artistHasMore = false;
+  }
+  renderArtists(artistQuery);
+}
+
+async function loadMoreArtists() {
+  if (!artistHasMore) return;
+  const button = $('#artist-load-more');
+  if (button) button.disabled = true;
+  try {
+    const url = new URL('/api/artists/search',window.location.origin);
+    url.searchParams.set('q',artistQuery);
+    url.searchParams.set('page',String(artistPage + 1));
+    url.searchParams.set('page_size','24');
+    const response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});
+    if (!response.ok) throw new Error('Artist directory could not be loaded.');
+    const data = await response.json();
+    artistPage = Number(data.page || artistPage + 1);
+    dynamicArtists = [...dynamicArtists,...(Array.isArray(data.artists) ? data.artists : [])];
+    artistTotal = Number(data.total || artistTotal);
+    artistHasMore = data.hasMore === true;
+    renderArtists(artistQuery);
+  } catch { showToast('More artists could not be loaded right now.'); }
+  finally { if (button) button.disabled = false; }
+}
+
+let cataloguePage = 1;
+let catalogueHasMore = false;
+let catalogueMode = 'all';
+let catalogueTotal = 0;
+
+async function loadCatalogue(filters = currentFilters, {append = false} = {}) {
+  const modeControl = $('#catalogue-mode');
+  catalogueMode = modeControl?.value || catalogueMode || 'all';
+  const requestedPage = append ? cataloguePage + 1 : 1;
+  if (!append) {
+    $('#catalogue-empty').hidden = true;
+    $('#art-grid').innerHTML = '<p class="settings-help">Loading artworks…</p>';
     currentCatalogue = [];
-    $('#art-grid').innerHTML = '';
-    $('#catalogue-empty').hidden = false;
-    $('#catalogue-empty').textContent = error.message;
-    $('#catalogue-note').textContent = 'The artwork catalogue could not be loaded. Check your connection and try again.';
+  }
+  const button = $('#catalogue-load-more');
+  if (button) button.disabled = true;
+  try {
+    const results = await fetchCatalogue(filters,'',{page:requestedPage,pageSize:24,mode:catalogueMode});
+    currentCatalogue = append ? [...currentCatalogue,...results] : [...results];
+    cataloguePage = results.page || requestedPage;
+    catalogueTotal = results.total ?? currentCatalogue.length;
+    catalogueHasMore = results.hasMore === true;
+    renderCatalogue(currentCatalogue,false);
+    const summary = $('#catalogue-results-summary');
+    if (summary) {
+      const sourceAvailable = results.sourceAvailable !== false;
+      const sourceSentence = catalogueMode === 'listings'
+        ? 'Source-linked sales listings.'
+        : catalogueMode === 'collection'
+          ? 'Public collection records are for discovery and are not sales listings.'
+          : 'Includes source-linked sales listings and public collection records.';
+      summary.textContent = `${currentCatalogue.length.toLocaleString('en-CA')} shown${catalogueTotal ? ` · ${catalogueTotal.toLocaleString('en-CA')} matching records` : ''}. ${sourceSentence}${!sourceAvailable ? ' The public collection feed is temporarily unavailable; curated sales listings remain available.' : ''}`;
+    }
+    if (button) button.hidden = !catalogueHasMore;
+  } catch (error) {
+    if (!append) {
+      currentCatalogue = catalogueMode === 'collection' ? [] : [...REFERENCE_ARTWORKS];
+      renderCatalogue(currentCatalogue,false);
+    }
+    const summary = $('#catalogue-results-summary');
+    if (summary) summary.textContent = 'The collection search is temporarily unavailable. Curated sales listings remain available.';
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
@@ -395,7 +436,7 @@ function renderCatalogue(records, live = false) {
   $('#art-grid').innerHTML = records.map((artwork) => getCardHtml(artwork)).join('');
   $('#catalogue-empty').hidden = records.length > 0;
   const sourceErrors = records.sourceErrors || [];
-  $('#catalogue-note').textContent = sourceErrors.length ? `${sourceErrors.length} connected source${sourceErrors.length === 1 ? '' : 's'} unavailable` : '';
+  $('#catalogue-note').textContent = sourceErrors.length ? `${sourceErrors.length} source results could not be loaded.` : '';
 }
 
 function renderLandingPage() {
@@ -403,12 +444,13 @@ function renderLandingPage() {
   const image = $('#landing-feature-image');
   const link = $('#landing-featured-work');
   if (feature && image && link) {
-    const imageUrl = sanitizeArtworkImageUrl(feature.imageUrl);
+    const imageUrl = artworkImageUrl(feature);
     image.alt = `${feature.title} by ${feature.artist}`;
     image.hidden = !imageUrl;
-    image.dataset.fallbackSrc = sanitizeArtworkImageUrl(feature.imageFallbackUrl || '');
-    image.dataset.fallbackTried = 'false';
-    if (imageUrl && image.src !== imageUrl) image.src = imageUrl;
+    if (!image.dataset.fallbackUrls) image.dataset.fallbackUrls = JSON.stringify(artworkImageFallbackUrls(feature));
+    if (!image.dataset.fallbackIndex) image.dataset.fallbackIndex = '0';
+    // Preserve an artist-hosted fallback already selected by the early image-error handler.
+    if (imageUrl && !image.getAttribute('src')) image.src = imageUrl;
     link.href = `/artwork/${encodeURIComponent(feature.id)}`;
     link.dataset.artwork = feature.id;
     $('#landing-feature-title').textContent = feature.title;
@@ -420,6 +462,18 @@ function renderLandingPage() {
     const featured = REFERENCE_ARTWORKS.filter((item) => item.id !== feature?.id).slice(0, 3);
     grid.innerHTML = featured.map((item) => getCardHtml(item)).join('');
   }
+}
+
+async function loadLandingHighlights() {
+  try {
+    const records = await fetchCatalogue({},'',{page:1,pageSize:3,mode:'collection'});
+    if (!records.length) return;
+    const grid = $('#landing-art-grid');
+    if (!grid) return;
+    const currentIds = new Set([...grid.querySelectorAll('[data-artwork]')].map((el) => el.dataset.artwork));
+    const fresh = records.filter((item) => !currentIds.has(item.id));
+    if (fresh.length) grid.insertAdjacentHTML('beforeend',fresh.slice(0,3).map((item) => getCardHtml(item,'Explore this collection artwork')).join(''));
+  } catch { /* Landing page keeps its built-in real sales-listing selection. */ }
 }
 
 function filtersFromForm() {
@@ -439,14 +493,14 @@ function filtersFromForm() {
   };
 }
 
-function artworkImageClass() { return 'image-unavailable'; }
+function artworkImageClass() { return 'artwork'; }
 
 function findArtwork(id) {
   const catalogueRecord = currentCatalogue.find((item) => item.id === id);
   if (catalogueRecord) return catalogueRecord;
   const saved = getCollection().find((item) => typeof item === 'object' && item.id === id);
   if (saved) return saved;
-  const selectionSnapshot = getProjects().flatMap((selection) => Array.isArray(selection.items) ? selection.items : []).find((item) => item.artworkId === id && item.artworkSnapshot && typeof item.artworkSnapshot === 'object');
+  const selectionSnapshot = getAcquisitionSelection().find((item) => item.artworkId === id && item.artworkSnapshot && typeof item.artworkSnapshot === 'object');
   if (selectionSnapshot) return {id:selectionSnapshot.artworkId,...selectionSnapshot.artworkSnapshot};
   return getArtworkById(id);
 }
@@ -471,17 +525,15 @@ function selectArtwork(id, {navigate = true} = {}) {
   renderArtworkDetails(artwork);
   renderCuratorArtworkContext(artwork);
   updateStudioFavourite(artwork);
-  const imageUrl = sanitizeArtworkImageUrl(artwork.imageUrl);
+  const imageUrl = artworkImageUrl(artwork);
   const imageFrame = $('#workspace-heading-image');
   const image = $('#workspace-heading-artwork-image');
   imageFrame.classList.toggle('has-image', Boolean(imageUrl));
-  if (imageUrl) { image.src = imageUrl; image.hidden = false; image.dataset.fallbackSrc = sanitizeArtworkImageUrl(artwork.imageFallbackUrl || ''); image.dataset.fallbackTried = 'false'; }
+  if (imageUrl) { image.src = imageUrl; image.hidden = false; image.dataset.fallbackUrls = JSON.stringify(artworkImageFallbackUrls(artwork)); image.dataset.fallbackIndex = '0'; }
   else { image.removeAttribute('src'); image.hidden = true; }
   $$('[data-acquisition]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.acquisition === acquisitionMode)));
   updatePriceBreakdown();
-  renderFramingQuoteForArtwork(artwork);
   updateAcquisitionButton();
-  updateFramingServiceAvailability();
   if (navigate) setView('workspace');
 }
 
@@ -489,6 +541,12 @@ function moneyCAD(value) { return Number.isFinite(value) && value >= 0 ? `CA$${v
 
 function updatePriceBreakdown() {
   if (!currentArtwork) return;
+  const collectionRecord = currentArtwork.isForSale === false || currentArtwork.recordType === 'collection';
+  const acquisitionControls = $('#acquisition-controls');
+  const collectionNote = $('#acquisition-collection-note');
+  if (acquisitionControls) acquisitionControls.hidden = collectionRecord;
+  if (collectionNote) collectionNote.hidden = !collectionRecord;
+  if (collectionRecord) { $('#price-breakdown').innerHTML = ''; return; }
   const rentalButton = document.querySelector('[data-acquisition="rent_3mo"]');
   const rentalAvailable = hasConfirmedRentalOffer(currentArtwork);
   if (rentalButton) {
@@ -524,7 +582,7 @@ function displayCatalogueValue(value) {
 
 function renderArtworkDetails(artwork) {
   const fields = [
-    ['Medium', artwork.medium], ['Dimensions', dimensionsLabel(artwork)], ['Year', artwork.yearCreated],
+    ['Medium', artwork.medium], ['Dimensions', dimensionsLabel(artwork) || artwork.dimensionsText], ['Year', artwork.yearCreated],
     ['Artist location', artwork.city], ['Technique', artwork.technique], ['Movement', artwork.movement],
     ['Availability', artwork.availability], ['Gallery or source', artwork.providerName || artwork.source]
   ].map(([label,value]) => [label,displayCatalogueValue(value)]).filter(([,value]) => value);
@@ -573,8 +631,27 @@ function appendMessage(role, text, resultCards = []) {
       resultCards.slice(0, 5).forEach((artwork) => {
         const button = document.createElement('button');
         button.type = 'button';
+        button.className = 'message-result-card';
         button.dataset.artwork = artwork.id;
-        button.textContent = `${artwork.title} — ${artwork.medium || 'Medium not supplied'} (${dimensionsLabel(artwork)})`;
+        button.setAttribute('aria-label',`Open ${artwork.title || 'artwork'} by ${artwork.artist || 'artist'} in Art Studio`);
+        const imageUrl = artworkImageUrl(artwork);
+        if (imageUrl) {
+          const image = document.createElement('img');
+          image.src = imageUrl;
+          image.dataset.fallbackUrls = JSON.stringify(artworkImageFallbackUrls(artwork)); image.dataset.fallbackIndex = '0';
+          image.alt = '';
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          button.append(image);
+        }
+        const copy = document.createElement('span');
+        copy.className = 'message-result-copy';
+        const title = document.createElement('strong');
+        title.textContent = artwork.title || 'Artwork';
+        const metadata = document.createElement('small');
+        metadata.textContent = [artwork.artist,artwork.medium,dimensionsLabel(artwork)].filter(Boolean).join(' · ');
+        copy.append(title,metadata);
+        button.append(copy);
         list.append(button);
       });
       wrapper.append(list);
@@ -593,9 +670,10 @@ function appendSearchCards(artworks) {
 
 
 function reviewHtml({ name, effect, args, source }) {
-  const effectLabel = effect === 'irreversible' ? 'External request' : 'Local update';
-  return `<p>${effectLabel}. The browser is asking you to review the action before it is applied.</p>
-    <dl class="review-list"><dt>Action</dt><dd>${escapeHTML(name)}</dd><dt>Effect</dt><dd>${escapeHTML(effect)}</dd><dt>Requested by</dt><dd>${escapeHTML(source)}</dd><dt>Destination</dt><dd>artzy or the approved external service</dd><dt>Arguments</dt><dd><pre>${escapeHTML(JSON.stringify(args, null, 2))}</pre></dd></dl>`;
+  const effectLabel = effect === 'write' ? 'Local update' : 'Read action';
+  const actionLabel = ({save_acquisition_selection:'Save acquisition option',search_local_artworks:'Search artwork catalogue',get_art_collecting_guide:'Open art learning guide'})[name] || 'Review action';
+  const readableArgs = Object.fromEntries(Object.entries(args || {}).map(([key,value]) => [key.replaceAll('_',' '),value]));
+  return `<p>${effectLabel}. Review the details before continuing.</p><dl class="review-list"><dt>Action</dt><dd>${escapeHTML(actionLabel)}</dd><dt>Requested by</dt><dd>${escapeHTML(source)}</dd><dt>Destination</dt><dd>artzy browser storage</dd><dt>Details</dt><dd><pre>${escapeHTML(JSON.stringify(readableArgs,null,2))}</pre></dd></dl>`;
 }
 
 function showActionReview(details) {
@@ -636,22 +714,18 @@ function resolveReview(approved) {
 
 async function runSiteAction(name, args) {
   try {
-    const result = await artActions.execute(name, args, { source:'user' });
-    if (result.status === 'succeeded') {
-      $('#acquisition-feedback').textContent = result.message || 'Update saved.';
-    
-      showToast(result.message || 'Update applied.');
-    } else {
-      $('#acquisition-feedback').textContent = result.message || 'The action was not completed.';
-      showToast(result.message || 'The action was not completed.');
+    const result = await artActions.execute(name,args,{source:'user'});
+    $('#acquisition-feedback').textContent = result.message || (result.status === 'succeeded' ? 'Update saved.' : 'The action was not completed.');
+    showToast(result.message || 'Action complete.');
+    if (name === 'save_acquisition_selection' && result.status === 'succeeded') {
+      updateAcquisitionButton();
+      if (activeView === 'collection') renderCollection();
     }
-    if (name === 'confirm_artwork_hold' && currentArtwork) persistGalleryRequest(result,args,currentArtwork);
-    if (name === 'add_to_proposal_or_cart') updateAcquisitionButton();
     return result;
   } catch (error) {
     $('#acquisition-feedback').textContent = error.message;
     showToast(error.message);
-    return { status:'failed', message:error.message };
+    return {status:'failed',message:error.message};
   }
 }
 
@@ -660,23 +734,41 @@ function renderCollection() {
   const unique = collection.map((item) => typeof item === 'string' ? findArtwork(item) : item).filter(Boolean);
   $('#collection-grid').innerHTML = unique.map((artwork) => getCardHtml(artwork)).join('');
   $('#collection-empty').hidden = unique.length > 0;
+
+  const savedOptions = getAcquisitionSelection();
+  const optionGrid = $('#acquisition-selection-grid');
+  const optionEmpty = $('#acquisition-selection-empty');
+  if (optionGrid) {
+    optionGrid.innerHTML = savedOptions.map((item) => {
+      const artwork = item.artworkSnapshot ? {id:item.artworkId,...item.artworkSnapshot} : findArtwork(item.artworkId);
+      if (!artwork) return '';
+      const imageUrl = artworkImageUrl(artwork);
+      const imageFallback = artworkImageFallbackUrl(artwork);
+      const mode = item.mode === 'rent_3mo' ? 'Three-month rental' : 'Purchase';
+      return `<article class="saved-acquisition-card">
+        <a class="saved-acquisition-image" href="/artwork/${encodeURIComponent(item.artworkId)}" data-artwork="${escapeHTML(item.artworkId)}" aria-label="Review ${escapeHTML(artwork.title)} in Art Studio">${imageUrl ? `<img src="${escapeHTML(imageUrl)}"${imageFallback ? ` data-fallback-urls="${escapeHTML(JSON.stringify(artworkImageFallbackUrls(artwork)))}"` : ''} alt="${escapeHTML(artwork.title)} by ${escapeHTML(artwork.artist || '')}" loading="lazy" decoding="async">` : ''}</a>
+        <div class="saved-acquisition-copy"><span class="saved-acquisition-mode">${mode}</span><h3>${escapeHTML(artwork.title || item.artworkTitle || 'Artwork')}</h3><p>${escapeHTML(artwork.artist || '')}</p><p class="saved-acquisition-details">${escapeHTML([artwork.medium,dimensionsLabel(artwork)].filter(Boolean).join(' · '))}</p><div class="saved-acquisition-actions"><a class="button secondary small" href="/artwork/${encodeURIComponent(item.artworkId)}" data-artwork="${escapeHTML(item.artworkId)}">Review artwork</a><button type="button" class="text-button danger" data-remove-acquisition="${escapeHTML(item.artworkId)}">Remove option</button></div></div>
+      </article>`;
+    }).join('');
+  }
+  if (optionEmpty) optionEmpty.hidden = savedOptions.length > 0;
   if (currentArtwork) updateStudioFavourite(currentArtwork);
 }
 
-function toggleFavourite(id) {
+async function toggleFavourite(id) {
   const artwork = findArtwork(id);
   if (!artwork) return;
   const collection = getCollection();
   const index = collection.findIndex((item) => (typeof item === 'string' ? item : item?.id) === id);
-  if (index >= 0) {
-    collection.splice(index, 1);
-    saveCollection(collection);
-    showToast('Removed from your collection.');
-  } else {
-    collection.push({ id:artwork.id, ...artworkSnapshot(artwork) });
-    saveCollection(collection);
-    showToast('Saved to your collection.');
+  const removing = index >= 0;
+  if (removing) collection.splice(index, 1);
+  else collection.push({ id:artwork.id, ...artworkSnapshot(artwork) });
+  const saved = await saveCollection(collection);
+  if (!saved) {
+    showToast('Your collection could not be saved in this browser. Check storage availability and try again.');
+    return;
   }
+  showToast(removing ? 'Removed from your collection.' : 'Saved to your collection.');
   renderCatalogue(currentCatalogue, false);
   renderLandingPage();
   if (activeView === 'collection') renderCollection();
@@ -684,8 +776,7 @@ function toggleFavourite(id) {
 }
 
 function getAcquisitionItem(artworkId) {
-  const selection = getCurrentAcquisitionSelection(false);
-  return selection?.items?.find((item) => item.artworkId === artworkId) || null;
+  return getAcquisitionSelection().find((item) => item.artworkId === artworkId) || null;
 }
 
 function updateAcquisitionButton() {
@@ -695,164 +786,18 @@ function updateAcquisitionButton() {
   button.textContent = existing ? 'Update saved option' : 'Save acquisition option';
 }
 
-function renderFramingQuoteForArtwork(artwork) {
-  const target = $('#framing-quote-breakdown');
-  if (!target) return;
-  const saved = getAcquisitionItem(artwork?.id || '');
-  const record = saved?.framingQuote;
-  const quote = record?.quote;
-  if (!quote) {
-    target.textContent = 'No framing quote has been requested for this artwork.';
-    return;
-  }
-  const rows = (quote.line_items || []).map((line) => `<div><span>${escapeHTML(line.description)}</span><strong>${moneyCAD(line.amount)}</strong></div>`).join('');
-  const expiry = quote.valid_until ? `Valid until ${escapeHTML(new Date(quote.valid_until).toLocaleString('en-CA'))}` : 'Validity period not supplied';
-  target.innerHTML = `<p><strong>${escapeHTML(record.provider || 'Framing provider')}</strong></p><p class="quote-origin">${escapeHTML(record.origin || '')}</p><div class="quote-lines">${rows}<div><span>Subtotal</span><strong>${moneyCAD(quote.subtotal)}</strong></div><div><span>Delivery</span><strong>${moneyCAD(quote.delivery)}</strong></div><div><span>Taxes</span><strong>${moneyCAD(quote.taxes)}</strong></div><div class="quote-total"><span>Total</span><strong>${moneyCAD(quote.total)}</strong></div></div><p class="quote-validity">${expiry}</p>`;
-}
-
-function updateFramingServiceAvailability() {
-  const url = document.documentElement.dataset.framingNetworkUrl || '';
-  const button = $('#framing-quote-request');
-  const status = $('#framing-service-status');
-  if (button) button.disabled = !url || !currentArtwork;
-  if (status) status.textContent = url
-    ? 'Connected peer: Queen West Custom Framing & Courier. The exact origin and fields will be shown for approval before contact.'
-    : 'Framing quotes are not connected in this deployment. No external provider will be contacted.';
-}
-
-async function requestSelectedFramingQuote() {
-  if (!currentArtwork) return;
-  const networkUrl = document.documentElement.dataset.framingNetworkUrl || '';
-  if (!networkUrl) { showToast('A framing provider network is not configured.'); return; }
-  const frame = $('#framing-moulding').value.trim();
-  const glazing = $('#framing-glazing').value;
-  const deliveryCity = $('#framing-city').value.trim();
-  if (!frame || !deliveryCity) {
-    $('#framing-service-status').textContent = 'Enter a moulding preference and delivery city before requesting a quote.';
-    return;
-  }
-  const button = $('#framing-quote-request');
-  const prior = button.textContent;
-  button.disabled = true;
-  button.textContent = 'Preparing request…';
-  try {
-    const result = await peerClient.requestFramingQuote({
-      networkUrl,
-      partner:'Queen West Custom Framing & Courier',
-      artwork:currentArtwork,
-      frame,
-      glazing,
-      deliveryCity,
-      runNetwork:(network,front,prompt,slyData = {},budget = null,peerContext = {}) => runtime.runExternalNetwork(network,front,prompt,{slyData,budget,manifest:peerContext.manifest,networkLinks:peerContext.networkLinks,linkDeclarations:peerContext.linkDeclarations,peerPath:peerContext.peerPath})
-    });
-    if (result.status === 'succeeded') {
-      storeFramingQuoteInAcquisition(result,currentArtwork);
-      renderFramingQuoteForArtwork(currentArtwork);
-      $('#framing-service-status').textContent = 'A structured quote was returned by the provider.';
-      showToast('Framing quote received.');
-    } else {
-      $('#framing-service-status').textContent = result.message || 'The provider did not return a quote.';
-    }
-  } catch (error) {
-    $('#framing-service-status').textContent = error.message || 'The quote request could not be completed.';
-  } finally {
-    button.disabled = !document.documentElement.dataset.framingNetworkUrl;
-    button.textContent = prior;
-  }
-}
-
-
-function renderGalleryRequests() {
-  const container = $('#provider-requests');
-  const list = $('#provider-requests-list');
-  const summary = $('#provider-requests-summary');
-  if (!container || !list || !summary) return;
-  const records = getGalleryRequests()
-    .filter((record) => record && typeof record.id === 'string')
-    .sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  container.hidden = records.length === 0;
-  if (!records.length) {
-    list.replaceChildren();
-    return;
-  }
-  summary.textContent = 'Provider request history';
-  const modeLabels = {
-    hold_48h:'48-hour hold',
-    rent_3mo:'3-month rental',
-    consultation:'Consultation'
-  };
-  const statusLabels = {
-    submitted:'Submitted',
-    confirmed:'Confirmed',
-    rejected:'Unavailable',
-    cancelled:'Cancelled',
-    outcome_unknown:'Unknown outcome',
-    failed:'Failed'
-  };
-  list.innerHTML = records.map((record) => {
-    const title = record.artworkSnapshot?.title || 'Artwork';
-    const mode = modeLabels[record.mode] || 'Request';
-    const status = statusLabels[record.status] || 'Unknown';
-    const canCancel = Boolean(record.cancelUrl) && ['submitted','confirmed','outcome_unknown'].includes(record.status);
-    const receipt = record.receiptId ? `<p class="request-receipt">Receipt ${escapeHTML(record.receiptId)}</p>` : '';
-    const actions = `${record.statusUrl ? `<button type="button" class="text-button" data-refresh-gallery-request="${escapeHTML(record.id)}">Refresh</button>` : ''}${canCancel ? `<button type="button" class="text-button danger" data-cancel-gallery-request="${escapeHTML(record.id)}">Cancel</button>` : ''}`;
-    return `<article class="gallery-request-card">
-      <div class="gallery-request-heading"><h3>${escapeHTML(title)}</h3><span class="request-status status-${escapeHTML(record.status)}">${escapeHTML(status)}</span></div>
-      <p>${escapeHTML([record.providerName,mode,record.deliveryCity].filter(Boolean).join(' · '))}</p>
-      ${receipt}
-      ${actions ? `<div class="request-actions">${actions}</div>` : ''}
-    </article>`;
-  }).join('');
-}
-
-function persistGalleryRequest(result, args, artwork) {
-  const settings = getSettings();
-  const provider = getProviderConnections(settings).find((item) => item.id === artwork.providerId);
-  const record = buildGalleryRequestRecord({
-    result,args,project:null,artwork,
-    serviceUrl:result?.serviceUrl || getGalleryRequestEndpoint(settings,artwork),
-    providerName:result?.providerName || provider?.name || artwork.providerName || artwork.source || '',
-    providerId:result?.providerId || artwork.providerId || ''
-  });
-  if (!record) return null;
-  const records = getGalleryRequests();
-  const index = records.findIndex((item) => item.id === record.id);
-  if (index >= 0) records[index] = record;
-  else records.unshift(record);
-  saveGalleryRequests(records.slice(0,100));
-  renderGalleryRequests();
-  return record;
-}
-
-async function updateGalleryRequest(requestId, operation, trigger) {
-  const record = getGalleryRequests().find((item) => item.id === requestId);
-  if (!record || !['refresh','cancel'].includes(operation)) return;
-  const originalLabel = trigger?.textContent || '';
-  if (trigger) { trigger.disabled = true; trigger.textContent = operation === 'refresh' ? 'Refreshing…' : 'Cancelling…'; }
-  try {
-    const updated = operation === 'refresh'
-      ? await refreshGalleryRequest(record)
-      : await cancelGalleryRequest(record);
-    const records = getGalleryRequests().map((item) => item.id === requestId ? updated : item);
-    saveGalleryRequests(records);
-    renderGalleryRequests();
-    showToast(operation === 'refresh' ? 'Request status updated.' : 'Cancellation confirmed.');
-  } catch (error) {
-    showToast(error.message || 'The request could not be updated.');
-    if (trigger?.isConnected) { trigger.disabled = false; trigger.textContent = originalLabel; }
-  }
-}
-
 function artworkSnapshot(artwork) {
   return {
-    title:artwork.title, artist:artwork.artist || null, medium:artwork.medium || null, yearCreated:artwork.yearCreated || null, artworkNote:artwork.artworkNote || null,
-    dimensions:artwork.dimensions || null, imageUrl:sanitizeArtworkImageUrl(artwork.imageUrl), imageClass:artworkImageClass(artwork),
-    priceCAD:artwork.priceCAD ?? null, tradePriceCAD:artwork.tradePriceCAD ?? null,
-    rental:artwork.rental || null, rentEligible:artwork.rentEligible === true, city:artwork.city || null,
-    availability:artwork.availability || null, provenance:artwork.provenance || null,
+    title:artwork.title, artist:artwork.artist || null, medium:artwork.medium || null,
+    yearCreated:artwork.yearCreated || artwork.year || null, artworkNote:artwork.artworkNote || null,
+    dimensions:artwork.dimensions || null, dimensionsText:artwork.dimensionsText || null,
+    imageUrl:sanitizeArtworkImageUrl(artwork.imageUrl), imageFallbackUrl:sanitizeArtworkImageUrl(artwork.imageFallbackUrl || ''),
+    sourceUrl:artwork.sourceUrl || null, priceCAD:artwork.priceCAD ?? null,
+    city:artwork.city || null, availability:artwork.availability || null,
     artistBackground:artwork.artistBackground || null, movement:artwork.movement || null,
-    technique:artwork.technique || null, sample:artwork.sample === true, externalReference:artwork.externalReference === true,
-    source:artwork.source || null, sourceUrl:artwork.sourceUrl || null, artistProfileUrl:artwork.artistProfileUrl || null, imageCredit:artwork.imageCredit || null, priceCheckedAt:artwork.priceCheckedAt || null, artistCountry:artwork.artistCountry || null, providerId:artwork.providerId || null, providerName:artwork.providerName || artwork.source || null, providerArtworkId:artwork.providerArtworkId || artwork.id
+    technique:artwork.technique || null, source:artwork.source || null,
+    artistProfileUrl:artwork.artistProfileUrl || null, artistCountry:artwork.artistCountry || null,
+    recordType:artwork.recordType || 'listing', isForSale:artwork.isForSale !== false
   };
 }
 
@@ -863,7 +808,7 @@ let activeLearnQuery = '';
 const LEARN_SECTION_DESCRIPTIONS = {
   'History':'Canadian art, movements, regions and Indigenous artistic traditions.',
   'Materials and techniques':'Painting, drawing, printmaking and mixed-media processes.',
-  'Display and care':'Framing, lighting, handling and long-term care.',
+  'Display and care':'Lighting, handling, display conditions and long-term care.',
   'Collecting and buying':'Provenance, condition, gallery questions and purchase terms.'
 };
 
@@ -937,7 +882,7 @@ function renderLearnPage(query = activeLearnQuery, preferFirst = false, showArti
     const visibleResults = showArticle ? results.filter((item) => item.id !== activeLearnTopic) : results;
     mount.innerHTML = results.length
       ? `${visibleResults.length ? `<div class="learn-results-heading"><h2>${showArticle ? 'Related guides' : 'Matching guides'}</h2></div>${renderLearnGuideCards(visibleResults)}` : ''}`
-      : '<div class="learn-empty"><h2>No matching information</h2><p>Try another term, such as “Group of Seven”, “oil paint”, “framing” or “provenance”.</p></div>';
+      : '<div class="learn-empty"><h2>No matching information</h2><p>Try another term, such as “Group of Seven”, “oil paint”, “light exposure” or “provenance”.</p></div>';
     if (status) status.textContent = results.length ? `Found relevant art learning information for ${activeLearnQuery}.` : `No art learning information matched ${activeLearnQuery}.`;
   } else if (activeLearnSection) {
     const group = GUIDE_GROUPS.find((item) => item.title === activeLearnSection);
@@ -1025,7 +970,7 @@ async function downloadArtzyBackup() {
     }
     const backup = createArtzyBackup({
       origin:window.location.origin,
-      collection:getCollection(),projects:getProjects(),galleryRequests:getGalleryRequests(),
+      collection:getCollection(),acquisitionSelection:getAcquisitionSelection(),
       preferences:getPreferences(),settings:getSettings()
     });
     const blob = new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
@@ -1051,14 +996,13 @@ async function restoreArtzyBackup(file) {
     if (localBytes > 4 * 1024 * 1024) throw new Error('The restored data would exceed artzy’s 4 MB browser-storage safety limit. Remove older records or use a smaller backup.');
     if (!window.confirm('Replace your saved artwork, acquisition selections and settings with this backup? AI access credentials will be cleared.')) return;
     const previous = {
-      collection:getCollection(),projects:getProjects(),galleryRequests:getGalleryRequests(),
+      collection:getCollection(),acquisitionSelection:getAcquisitionSelection(),
       preferences:getPreferences(),settings:getSettings()
     };
     try {
       await Promise.all([
         saveCollection(backup.collection),
-        saveProjects(backup.projects),
-        saveGalleryRequests(backup.galleryRequests),
+        saveAcquisitionSelection(backup.acquisitionSelection),
         savePreferences(backup.preferences),
         // saveSettings intentionally clears the current session key because backups never contain credentials.
         saveSettings(backup.settings)
@@ -1066,7 +1010,7 @@ async function restoreArtzyBackup(file) {
       await flushStorageWrites();
     } catch (error) {
       try {
-        await Promise.all([saveCollection(previous.collection), saveProjects(previous.projects), saveGalleryRequests(previous.galleryRequests),
+        await Promise.all([saveCollection(previous.collection), saveAcquisitionSelection(previous.acquisitionSelection),
           savePreferences(previous.preferences), saveSettings(previous.settings)]);
         await flushStorageWrites();
       } catch { /* The original browser storage quota may also block rollback. */ }
@@ -1127,28 +1071,17 @@ function setProviderDefaultsInForm() {
 
 async function saveProvider() {
   const settings = providerFromForm();
-  saveSettings(settings);
-  $('#router-status').textContent = isProviderReady(getSettings()) ? 'Connection saved. Ask artzy is ready.' : (getProviderDefaults(settings.provider).needsKey ? 'Settings saved. Add an API key to enable Ask artzy.' : 'Provider settings saved.');
-  $('#assistant-provider-summary').textContent = 'AI provider and API key';
-}
-
-
-
-function storeFramingQuoteInAcquisition(result, artwork) {
-  const selection = getCurrentAcquisitionSelection(true);
-  const records = getProjects();
-  const selected = records.find((entry) => entry.id === selection.id);
-  if (!selected) return;
-  ensureProjectAlternatives(selected);
-  let item = selected.items.find((entry) => entry.artworkId === artwork.id);
-  if (!item) {
-    item = {artworkId:artwork.id,mode:acquisitionMode,addedAt:new Date().toISOString(),artworkTitle:artwork.title,artworkSnapshot:artworkSnapshot(artwork)};
-    selected.items.push(item);
+  const status = $('#router-status');
+  status.textContent = 'Saving provider settings…';
+  const saved = await saveSettings(settings);
+  if (!saved) {
+    status.textContent = 'Provider settings could not be saved in this browser. Check IndexedDB and try again.';
+    return;
   }
-  item.framingQuote = {status:'structured quote received',peer:result.peer,provider:result.partner || 'Framing provider',origin:result.origin,quote:result.quote,requestedAt:new Date().toISOString(),sharedFields:result.sharedFields};
-  syncActiveProposal(selected);
-  saveProjects(records);
-  if (currentArtwork?.id === artwork.id) renderFramingQuoteForArtwork(artwork);
+  status.textContent = isProviderReady(getSettings())
+    ? 'Provider settings saved. Ask artzy is ready to use this connection.'
+    : (getProviderDefaults(settings.provider).needsKey ? 'Provider details saved. Add an API key to enable Ask artzy.' : 'Provider settings saved.');
+  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 }
 
 
@@ -1156,8 +1089,9 @@ function storeFramingQuoteInAcquisition(result, artwork) {
 // Main navigation and destination shortcuts.
 $$('[data-view]').forEach((control) => control.addEventListener('click', setViewFromControl));
 $('#collection-browse').addEventListener('click', () => setView('discover'));
-$('#artist-search-form').addEventListener('submit', (event) => { event.preventDefault(); renderArtists($('#artist-search-input').value); });
-$('#artist-search-input').addEventListener('input', (event) => renderArtists(event.target.value));
+$('#artist-search-form').addEventListener('submit', (event) => { event.preventDefault(); void loadArtists($('#artist-search-input').value); });
+$('#artist-search-input').addEventListener('input', (event) => { clearTimeout(artistSearchTimer); artistSearchTimer = setTimeout(() => void loadArtists(event.target.value), 240); });
+$('#artist-load-more')?.addEventListener('click', loadMoreArtists);
 $('#artist-grid').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-artist-marketplace]');
   if (!button) return;
@@ -1174,26 +1108,45 @@ $('#filters-toggle').addEventListener('click', () => {
 });
 $('#filters-panel').addEventListener('submit', async (event) => { event.preventDefault(); currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); });
 $('#filters-panel').addEventListener('reset', () => setTimeout(async () => { currentFilters = filtersFromForm(); await loadCatalogue(currentFilters); }, 0));
+$('#catalogue-mode')?.addEventListener('change', () => loadCatalogue(currentFilters));
+$('#catalogue-load-more')?.addEventListener('click', () => loadCatalogue(currentFilters,{append:true}));
 $('#art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); } });
 $('#landing-featured-work').addEventListener('click', (event) => { const card = event.currentTarget; if (card?.dataset.artwork) { event.preventDefault(); selectArtwork(card.dataset.artwork); } });
 $('#landing-art-grid').addEventListener('click', (event) => { const favourite = event.target.closest('[data-favourite]'); if (favourite) { toggleFavourite(favourite.dataset.favourite); return; } const card = event.target.closest('[data-artwork]'); if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); } });
-document.addEventListener('error', (event) => {
-  const image = event.target;
-  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, #workspace-heading-artwork-image, #selected-art-image, #landing-feature-image')) return;
-  const fallback = sanitizeArtworkImageUrl(image.dataset.fallbackSrc || '');
-  if (fallback && image.dataset.fallbackTried !== 'true' && image.src !== fallback) {
-    image.dataset.fallbackTried = 'true';
-    image.src = fallback;
-    return;
+function advanceArtworkImageFallback(image) {
+  if (!(image instanceof HTMLImageElement) || !image.matches('.art-image img, .artist-feature-image img, .saved-acquisition-image img, .message-result-card img, #workspace-heading-artwork-image, #selected-art-image, #landing-feature-image')) return;
+  let fallbacks = [];
+  try { fallbacks = JSON.parse(image.dataset.fallbackUrls || '[]'); } catch { fallbacks = []; }
+  if (!Array.isArray(fallbacks)) fallbacks = [];
+  const legacyFallback = sanitizeArtworkImageUrl(image.dataset.fallbackSrc || '');
+  if (legacyFallback && !fallbacks.includes(legacyFallback)) fallbacks.push(legacyFallback);
+  let index = Math.max(0, Number.parseInt(image.dataset.fallbackIndex || '0',10) || 0);
+  while (index < fallbacks.length) {
+    const fallback = sanitizeArtworkImageUrl(fallbacks[index]);
+    index += 1;
+    image.dataset.fallbackIndex = String(index);
+    if (fallback && fallback !== image.src) {
+      image.hidden = false;
+      image.removeAttribute('aria-hidden');
+      image.src = fallback;
+      return;
+    }
   }
   const frame = image.parentElement;
   image.hidden = true;
   image.removeAttribute('src');
+  image.setAttribute('aria-hidden','true');
   if (frame) {
     frame.classList.remove('has-image');
-    frame.classList.add('image-unavailable');
+    frame.classList.add('image-failed');
   }
-}, true);
+}
+
+document.addEventListener('error', (event) => advanceArtworkImageFallback(event.target), true);
+// The landing artwork is eager-loaded before the module executes. Catch a failed
+// first request that may have completed before the delegated error listener exists.
+document.querySelectorAll('.art-image img, .artist-feature-image img, .saved-acquisition-image img, .message-result-card img, #workspace-heading-artwork-image, #selected-art-image, #landing-feature-image')
+  .forEach((image) => { if (image.complete && image.naturalWidth === 0) advanceArtworkImageFallback(image); });
 $('#collection-grid').addEventListener('click', (event) => {
   const favourite = event.target.closest('[data-favourite]');
   if (favourite) { toggleFavourite(favourite.dataset.favourite); return; }
@@ -1201,16 +1154,35 @@ $('#collection-grid').addEventListener('click', (event) => {
   if (card) { if (card instanceof HTMLAnchorElement) event.preventDefault(); selectArtwork(card.dataset.artwork); }
 });
 
+$('#acquisition-selection-grid')?.addEventListener('click', (event) => {
+  const remove = event.target.closest('[data-remove-acquisition]');
+  if (remove) {
+    const next = getAcquisitionSelection().filter((item) => item.artworkId !== remove.dataset.removeAcquisition);
+    saveAcquisitionSelection(next);
+    renderCollection();
+    updateAcquisitionButton();
+    showToast('Saved acquisition option removed.');
+    return;
+  }
+  const artworkLink = event.target.closest('[data-artwork]');
+  if (artworkLink) {
+    if (artworkLink instanceof HTMLAnchorElement) event.preventDefault();
+    selectArtwork(artworkLink.dataset.artwork);
+  }
+});
+
 // Display preferences.
-$$('.pref-group button[data-theme]').forEach((button) => button.addEventListener('click', () => {
+$$('.pref-group button[data-theme]').forEach((button) => button.addEventListener('click', async () => {
   const preferences = { ...getPreferences(), theme:button.dataset.theme };
   setPreferences(preferences);
-  try { savePreferences(preferences); } catch { showToast('Theme changed for this page, but browser storage prevented it from being saved.'); }
+  const saved = await savePreferences(preferences);
+  if (!saved) showToast('Theme changed for this page, but could not be saved in this browser.');
 }));
-$$('.text-size button[data-scale]').forEach((button) => button.addEventListener('click', () => {
+$$('.text-size button[data-scale]').forEach((button) => button.addEventListener('click', async () => {
   const preferences = { ...getPreferences(), scale:button.dataset.scale };
   setPreferences(preferences);
-  try { savePreferences(preferences); } catch { showToast('Text size changed for this page, but browser storage prevented it from being saved.'); }
+  const saved = await savePreferences(preferences);
+  if (!saved) showToast('Text size changed for this page, but could not be saved in this browser.');
 }));
 
 $$('[data-acquisition]').forEach((button) => button.addEventListener('click', () => {
@@ -1223,41 +1195,7 @@ $$('[data-acquisition]').forEach((button) => button.addEventListener('click', ()
 $('#studio-favourite').addEventListener('click', (event) => { const button = event.target.closest('[data-favourite]'); if (button) toggleFavourite(button.dataset.favourite); });
 $('#acquisition-add').addEventListener('click', () => {
   if (!currentArtwork) return;
-  runSiteAction('add_to_proposal_or_cart',{artwork_id:currentArtwork.id,mode:acquisitionMode});
-});
-$('#framing-quote-request').addEventListener('click',requestSelectedFramingQuote);
-$('#provider-request-submit').addEventListener('click',() => {
-  if (!currentArtwork) return;
-  const args = {artwork_id:currentArtwork.id,mode:$('#provider-request-mode').value,buyer_name:$('#buyer-name').value.trim(),delivery_city:$('#buyer-delivery-city').value.trim()};
-  if (!args.buyer_name || !args.delivery_city) {
-    $('#provider-request-status').textContent = 'Enter your name and delivery city before reviewing the request.';
-    return;
-  }
-  if (args.mode === 'rent_3mo' && !hasConfirmedRentalOffer(currentArtwork)) {
-    $('#provider-request-status').textContent = 'This listing does not provide confirmed three-month rental terms. No request was sent.';
-    return;
-  }
-  runSiteAction('confirm_artwork_hold',args).then((result) => {
-    $('#provider-request-status').textContent = result.message || (result.status === 'succeeded' ? 'The provider returned a confirmation.' : 'The provider did not confirm this request.');
-    renderGalleryRequests();
-  });
-});
-$('#provider-request-mode').addEventListener('change',(event) => {
-  const isRental = event.target.value === 'rent_3mo';
-  $('#provider-request-status').textContent = isRental && currentArtwork && !hasConfirmedRentalOffer(currentArtwork)
-    ? 'Rental is not available for this listing based on the supplied source terms.'
-    : 'The request will be sent only after you review and confirm it.';
-});
-$('#provider-requests-list').addEventListener('click',(event) => {
-  const refresh = event.target.closest('[data-refresh-gallery-request]');
-  if (refresh) { updateGalleryRequest(refresh.dataset.refreshGalleryRequest,'refresh',refresh); return; }
-  const cancel = event.target.closest('[data-cancel-gallery-request]');
-  if (cancel) {
-    const request = getGalleryRequests().find((item) => item.id === cancel.dataset.cancelGalleryRequest);
-    if (!request) return;
-    if (!window.confirm(`Request cancellation for ${request.artworkSnapshot?.title || 'this artwork'}? The provider must confirm cancellation.`)) return;
-    updateGalleryRequest(request.id,'cancel',cancel);
-  }
+  runSiteAction('save_acquisition_selection',{artwork_id:currentArtwork.id,mode:acquisitionMode});
 });
 
 function setAssistantOpen(open, {focus = true} = {}) {
@@ -1413,11 +1351,12 @@ setPreferences();
 populateProviderForm();
 $('#assistant-provider-settings').open = false;
 renderArtists();
+void loadArtists();
 renderLandingPage();
+void loadLandingHighlights();
 renderCatalogue(currentCatalogue, false);
+if (activeView === 'discover') void loadCatalogue(currentFilters);
 renderCollection();
-updateFramingServiceAvailability();
-renderGalleryRequests();
 restoreLocation();
 const routeOnLoad = routeFromLocation();
 if (routeOnLoad.view !== 'workspace') {

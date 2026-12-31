@@ -275,7 +275,6 @@ def run():
     print("PASS  runtime, network and site-action resources exist")
     print("PASS  manifest linking imports/exports and links.json use the nsdeploy-link/v1 publication shape")
     print("PASS  each symbolic peer reference matches its exact graph caller and published link state")
-    print("INFO  framing provider URL is intentionally not populated; configure the real peer network before federation testing")
     print("INFO  This static preflight is not a substitute for live second-origin interoperability tests")
 
 

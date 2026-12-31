@@ -9,35 +9,6 @@ function ensureHttpUrl(value) {
   return url;
 }
 
-export function validateStructuredFramingQuote(quote) {
-  if (!quote || typeof quote !== 'object' || Array.isArray(quote)) throw new Error('The provider did not return a structured quote. No quote was added.');
-  const lineItems = quote.line_items;
-  const validLines = Array.isArray(lineItems) && lineItems.length > 0 && lineItems.every((line) => line && typeof line.description === 'string' && line.description.trim() && Number.isFinite(line.amount) && line.amount >= 0);
-  if (quote.currency !== 'CAD' || !validLines) throw new Error('The provider did not return a structured CAD quote with valid line items. No quote was added.');
-  const subtotal = lineItems.reduce((sum, line) => sum + line.amount, 0);
-  const delivery = quote.delivery;
-  const taxes = quote.taxes;
-  const total = quote.total;
-  const validAmounts = [quote.subtotal, subtotal, delivery, taxes, total].every((value) => Number.isFinite(value) && value >= 0);
-  if (!validAmounts || Math.abs(subtotal - quote.subtotal) > 0.02 || Math.abs(total - subtotal - delivery - taxes) > 0.02) {
-    throw new Error('The provider quote did not match artzy’s required CAD line-item totals. No quote was added.');
-  }
-  let validUntil = null;
-  if (quote.valid_until !== undefined && quote.valid_until !== null && quote.valid_until !== '') {
-    if (typeof quote.valid_until !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(quote.valid_until) || !Number.isFinite(Date.parse(quote.valid_until))) {
-      throw new Error('The provider quote has an invalid validity date. No quote was added.');
-    }
-    validUntil = quote.valid_until;
-  }
-  return {
-    currency:'CAD', line_items:lineItems.map((line) => ({description:line.description.trim(),amount:line.amount})),
-    subtotal:quote.subtotal, delivery, taxes, total,
-    estimated_delivery_days:Number.isInteger(quote.estimated_delivery_days) && quote.estimated_delivery_days >= 0 ? quote.estimated_delivery_days : null,
-    valid_until:validUntil
-  };
-}
-
-
 export const manifestAllowsPeerOrigin = manifestAllowsOrigin;
 
 function networkLinksFor(document, networkName) {
@@ -112,7 +83,7 @@ export class PeerNetworkClient {
     const origin = new URL(url).origin;
     const approved = await this.consent({
       origin, partner, purpose, fields,
-      excluded:['AI provider credentials','private context (sly_data), except explicitly permitted named fields','collection and Proposal data','unrelated conversation history']
+      excluded:['AI provider credentials','private context (sly_data), except explicitly permitted named fields','saved collection and acquisition selections','unrelated conversation history']
     });
     this.onEvent({type:'consent',origin,status:approved ? 'approved' : 'declined',peer:networkName});
     return approved;
@@ -195,29 +166,5 @@ export class PeerNetworkClient {
     }
   }
 
-  async requestFramingQuote({ networkUrl, partner = 'Framing and logistics provider', artwork, frame, glazing, deliveryCity, runNetwork, slyData = {}, budget = null, deadline = 0, sourceManifest = null, peerPath = [] }) {
-    if (!artwork?.id || !artwork?.title || !Number.isFinite(artwork.dimensions?.width) || !Number.isFinite(artwork.dimensions?.height)) return {status:'failed',message:'The artwork needs a catalogue ID and confirmed width and height before framing can be quoted.'};
-    if (![frame,glazing,deliveryCity].every((value) => typeof value === 'string' && value.trim())) return {status:'failed',message:'Select a frame, glazing and delivery city before requesting a quote.'};
-    const sharedFields = {
-      artwork_title:artwork.title,
-      artwork_dimensions:artwork.dimensions,
-      requested_frame:frame,
-      requested_glazing:glazing,
-      delivery_city:deliveryCity
-    };
-    const request = `Prepare a framing and delivery quote for the following request. Use only your own verified pricing and availability. If you cannot provide a price, delivery estimate, or a required detail, state that clearly and do not invent quote line items. Return only a JSON object with this structure: {"currency":"CAD","line_items":[{"description":"...","amount":0}],"subtotal":0,"delivery":0,"taxes":0,"total":0}. Amounts must be non-negative CAD numbers; subtotal must equal the line-item sum and total must equal subtotal plus delivery and taxes.\n${JSON.stringify(sharedFields)}`;
-    const result = await this.loadAndRunNetwork({
-      networkUrl, request, partner,
-      purpose:'Run the selected framing and logistics provider agent to prepare a structured quote.',
-      fields:Object.entries(sharedFields).map(([name,value]) => ({name,value})),
-      runNetwork, slyData, budget, deadline, sourceManifest, peerPath
-    });
-    if (result.status !== 'succeeded') return result;
-    const raw = String(result.text || '').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
-    let quote;
-    try { quote = JSON.parse(raw); } catch { return {status:'failed',message:'The provider did not return a structured quote. No quote was added.'}; }
-    try {
-      return {...result,partner,quote:validateStructuredFramingQuote(quote),artworkId:artwork.id,sharedFields};
-    } catch (error) { return {status:'failed',message:error.message}; }
-  }
+
 }

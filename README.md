@@ -1,37 +1,43 @@
 # artzy
 
-artzy is a Canadian art discovery and collecting application for art-curious consumers. It uses FastAPI, Jinja2, plain HTML/CSS/JavaScript and origin-scoped IndexedDB. It does not use React, Node/npm or Supabase; no server-side customer database is required.
+artzy is a Canadian art discovery and learning application for art-curious people. It is built with FastAPI, Jinja2, HTML, CSS and browser JavaScript. There is no React, Node/npm requirement, Supabase dependency, login system or server-side customer database.
 
-## Main destinations
+## Product
 
-- **Artists** presents source-grounded profiles with consistent artwork cards, artist background, practice, materials and links to the artist's catalogue. Search covers artist names, locations, practice, materials and featured works.
-- **Learn about art** is a separate learning library organized into Art history, Materials and techniques, Display and care, and Collecting and buying. Search ranks and filters the guides by their titles, section headings and guide content.
-- **Marketplace** is for visual discovery of individual, identifiable artworks. Search and filters work against catalogue records. Cards show the work, artist, medium, dimensions, year when supplied and purchase-price information when supplied.
-- **Art Studio** opens from a selected artwork. It presents the work, its catalogue facts and a curator's perspective grounded in artist and source information. Acquisition options and framing are connected to the selected artwork. There is no room visualizer.
-- **My collection** is built by favouriting works with the heart control on Marketplace cards or in Art Studio. Favourites are saved in IndexedDB and can be removed from either location.
+- **Landing page (`/`)** — artwork-led introduction with a featured work and pathways into the main sections.
+- **Artists (`/artists`)** — artist profiles and a dynamically searched directory built from Canadian collection records.
+- **Learn about art (`/learn`)** — four editorial sections: History; Materials and techniques; Display and care; Collecting and buying. Search matches article titles, headings and body text.
+- **Marketplace (`/marketplace`)** — searchable, paginated artwork discovery. It combines eight source-linked sales-listing snapshots with image-bearing public collection works from Canadian sources. Sales listings and public collection works are identified separately; museum/public collection works are not offered for sale by artzy.
+- **Art Studio (`/artwork/{id}`)** — selected artwork, grounded curator interpretation and locally saved acquisition choices where applicable. 
+- **My collection (`/collection`)** — browser-local favourites and saved acquisition selections.
+- **Ask artzy** — site-wide bottom-right chat panel, persistent across page navigation for the active tab, with optional BYOK or local Ollama settings.
 
-The application has no separate Designer or Consultant mode, client-management area or client-project workflow. The root URL (`/`) renders an artwork-led landing page with a featured source-linked artwork, a selection of additional works and direct paths into Artists, Learn about art and Marketplace. There is no separate Home navigation item. The primary destinations have direct URLs (`/artists`, `/learn`, `/marketplace`, `/collection`), and selected artworks use `/artwork/{artwork_id}`. Unmatched HTML routes render the custom 404 page.
+There is no separate Home navigation item. The artzy brand links to the landing page.
 
-## Art Studio and acquisition
+## Dynamic catalogue
 
+The Marketplace is not restricted to the eight curated sales listings. It fetches and caches two public Canadian collection datasets on the application server:
 
-The acquisition panel compares purchase and a three-month rental only when the artwork listing supplies confirmed commercial terms. Rental equity credit is shown only when the source supplies a value; otherwise the field remains “Not supplied”.
+1. **Government of Ontario Art Collection** — records are used for artist discovery and learning. Some records may not contain a cleared image, so metadata-only records appear in Artists search rather than the visual Marketplace.
+2. **Musée d'art contemporain de Montréal (MAC)** — the public-domain-in-Canada dataset is used for visual artwork discovery. artzy only displays image assets whose individual dataset record explicitly marks `estDomainePublicCanada: true`; the source's image-specific conditions remain applicable.
 
-A framing quote can be requested from a separately hosted peer network when `ARTZY_FRAMING_NETWORK_URL` is configured to that peer's HTTPS `framing_advisor` network URL. The interface identifies Queen West Custom Framing & Courier and shows the exact peer origin and fields before requesting permission. No peer is contacted until the visitor approves. A returned quote is shown only when it passes the structured CAD quote contract.
+Public feeds are refreshed every six hours per running application instance. No visitor API key, third-party provider setup or catalogue account is required. The app server needs outbound HTTPS access to the two open-data sources to refresh dynamic records. If those sources are unavailable, the eight curated sales-listing snapshots remain available. The Marketplace offers pagination and search over the dynamic feed. Public collection records are for discovery, not commerce; no price, sale availability or rental status is inferred.
 
-A 48-hour hold, rental request or virtual studio consultation can be submitted only to a configured artwork-provider request service. The browser presents the action for confirmation, and artzy records success only when the provider returns a verifiable receipt.
+The eight source-linked sales listings are static reference snapshots, not live inventory. Their original listing URL is the authority for current price and availability. Artzy does not scrape marketplace pages or invent additional sale listings.
 
-## Artwork source boundary
+## Local acquisition and collection
 
-The Marketplace seed contains individually identifiable source-linked artwork records. This is a curated reference snapshot, not live inventory. Prices and availability must be checked against the original listing. External provider records are rejected unless they include an artist, medium, HTTPS image and HTTPS original-listing URL.
+Visitors can favourite any artwork into My collection. A source-linked sales listing can also be saved as a local acquisition selection. This does not buy, reserve, rent or contact a gallery. Rental is described only where the source provides explicit terms. Public collection records cannot be saved as purchase or rental selections, but can be favourited for reference.
 
-See `docs/ARTISTS_AND_ARTWORKS.md` for the source register and provenance boundaries.
+Artwork favourites, acquisition selections, preferences and non-secret app settings are stored in origin-scoped IndexedDB. JSON backup and restore provide manual portability. There is no cross-device sync.
 
-## Browser storage and privacy
+## Ask artzy and the browser agent network
 
-Artwork favourites, acquisition selections, request history, preferences and non-secret settings are stored in origin-scoped IndexedDB (origin-scoped **IndexedDB** storage). There is no Supabase database, user account system or automatic cross-device sync. JSON backup and restore provide manual portability. AI credentials are stored only in tab-scoped `sessionStorage`; they are excluded from IndexedDB and backups. The app has no server-side customer database.
+Ask artzy is available across pages through a bottom-right launcher. Its panel opens upward without changing page width or shifting content. Conversation context persists in `sessionStorage` for the active tab and includes only non-secret current-page, selected-artwork and learning references.
 
-The framing peer is a separate origin with its own storage. It receives only the exact quote request fields approved in the browser and returns a structured quote. It does not receive AI credentials, the visitor's collection, unrelated conversation history or private context.
+AI chat uses the browser-run agent network and an OpenAI-compatible inference router. BYOK profiles are tab-scoped and are never written to IndexedDB, backups, action arguments or peer requests. Supported choices include OpenAI, OpenRouter, Mozilla Otari, local Ollama and a custom compatible endpoint. Browsing, catalogue search, artist learning, guides, favourites and local acquisition saves do not require AI configuration.
+
+The public Agentic Web resources are served by artzy itself: `/agent-manifest.json`, `/artzy.network.json`, `/links.json`, `/runtime.js`, `/site-actions.js` and `/api/mcp`. The published portable network contains `gallery_curator` and `art_historian_educator`. Local site actions support catalogue search, guide retrieval and saving an acquisition selection. Optional peer-network composition remains a generic runtime capability and is not required by artzy.
 
 ## Run locally
 
@@ -48,28 +54,18 @@ Open `http://127.0.0.1:8000`.
 
 ## Deployment
 
-Deploy the FastAPI application to the configured Python-compatible Vercel runtime. Set `ARTZY_FRAMING_NETWORK_URL` only when the independently hosted Queen West Custom Framing & Courier peer is deployed and publishes its `framing_advisor` network. Leave it unset until the peer is live; the framing controls then explain that no service is connected.
+Deploy the FastAPI application to a Python-compatible ASGI host. Set `ARTZY_PUBLIC_BASE_URL` only when the host cannot supply a trustworthy forwarded HTTPS origin. Public agent artifacts must be served over HTTPS in production.
 
-Optional `ARTZY_PUBLIC_BASE_URL` configures the canonical HTTPS origin for public Agentic Web resources. Catalogue APIs, where supported and authorized, are configured at deployment through `ARTZY_CATALOGUE_SOURCES_JSON` or documented legacy variables. The website does not treat ordinary public web pages as APIs.
-
-## Project layout
+## Main paths
 
 ```text
-main.py                  FastAPI application routes, landing page entry and 404 handling
- templates/               Jinja2 application shell and 404 page
-static/styles.css        Responsive Inter typography and application styles
-static/js/main.js        Navigation, search and consumer workflows
-static/js/core/          Agent runtime, actions, peer, IndexedDB and backup modules
-static/js/data/          Source-linked artist, artwork and learning content
-content/                 Author-managed content area
-static/public/           Agent manifest, network graph and link map
-agent_mcp.py             Read-only public MCP capabilities
+main.py                         FastAPI routes and public Agentic Web resources
+catalogue_service.py            Public Canadian catalogue ingestion, parsing and search
+agent_mcp.py                    Public read-only MCP catalogue and learning tools
+templates/                      Jinja2 pages
+static/styles.css               Inter design system and responsive UI
+static/js/main.js               Navigation and customer workflows
+static/js/core/                 Browser agent runtime, router, actions, peer loader, IndexedDB
+static/js/data/                 Curated sales listings, artists and learning guides
+static/public/                  Manifest, resolved network, peer link map and guides
 ```
-
-## Site-wide agent chat
-
-Ask artzy is available on every page through a bottom-right launcher. Its panel opens upward as a fixed overlay without widening or reflowing the application. The same assistant opens from every page and from the Art Studio's artwork-specific prompt. It uses the browser-run `gallery_curator` network and shared conversation history across page navigation. The current page, selected artwork and selected learning guide are provided separately as non-secret `sly_data` context for the current invocation; that context is not appended to the visitor's message and is not forwarded to peers because the network's field allow-list is empty. Expand **AI provider and API key** in the assistant to choose a provider, model and API base URL, enter a BYOK key, test the connection or clear the key. The assistant can search the published artwork catalogue and learning guides, and propose registered acquisition actions. Framing quotes are requested from the separately hosted peer only after explicit origin and field consent. The browser validates action arguments and requests user approval for writes; a model response alone is not treated as a completed provider transaction. Chat history and the active artwork selection are retained in tab-scoped session storage; the API key remains tab-scoped and is not written to IndexedDB.
-
-## Artwork image rendering
-
-Artwork cards use the image URL recorded with each source-linked listing; the landing page renders its featured artwork image in the initial HTML response so it is not dependent on the JavaScript bundle finishing startup. Image requests use the browser's normal `strict-origin-when-cross-origin` referrer policy rather than suppressing the referrer. The featured `Rapids` artwork also has a verified image URL from Alexandra Romano's own site as a one-time fallback if the Saatchi Art image host fails. Other image failures are handled per artwork and do not remove or replace the rest of the catalogue.

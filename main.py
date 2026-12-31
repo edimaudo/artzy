@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Final
@@ -17,11 +18,12 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from catalogue_service import ONTARIO_COLLECTION_SOURCE_URL, load_catalogue_records, get_catalogue_artwork, search_art_collection, search_catalogue_artists
+
 from agent_mcp import (
     MCP_LATEST_PROTOCOL_VERSION, MCP_LEGACY_PROTOCOL_VERSIONS, SUPPORTED_PROTOCOL_VERSIONS, MAX_BODY_BYTES,
     handle_mcp, mcp_error_response, validate_modern_headers, validate_origin_header,
 )
-from tear_sheets import TearSheetRequest, build_tear_sheet_pdf
 
 BASE_DIR: Final[Path] = Path(__file__).resolve().parent
 STATIC_DIR: Final[Path] = BASE_DIR / "static"
@@ -140,7 +142,7 @@ async def _fetch_curated_artwork_image(artwork_id: str) -> tuple[bytes, str, str
 
 app = FastAPI(
     title="artzy",
-    description="Canadian art discovery, art education, artist profiles and artwork acquisition studio.",
+    description="Canadian art discovery, artist profiles, art education and personal collecting.",
     version="0.1.0",
 )
 
@@ -199,7 +201,7 @@ async def add_security_headers(request: Request, call_next):
 @app.exception_handler(404)
 async def render_not_found(request: Request, exc: HTTPException):
     # API, agent resources and static assets retain machine-readable 404 responses.
-    if request.url.path.startswith(("/api/", "/static/", "/artwork-image/")) or request.url.path.endswith(".json"):
+    if request.url.path.startswith(("/api/", "/static/", "/artwork-image/", "/collection-image/")) or request.url.path.endswith(".json"):
         return await http_exception_handler(request, exc)
     return _templates.TemplateResponse(
         request=request,
@@ -215,7 +217,6 @@ def _render_app(request: Request, view: str, artwork_id: str = ""):
         name="index.html",
         context={
             "request": request,
-            "framing_network_url": _framing_network_url(request),
             "initial_view": view,
             "initial_artwork_id": artwork_id,
             "landing_feature": LANDING_FEATURED_ARTWORK,
@@ -271,46 +272,84 @@ async def artwork(request: Request, artwork_id: str):
     return _render_app(request, "workspace", artwork_id)
 
 
-def _framing_network_url(request: Request) -> str:
-    """Expose only a validated, independently hosted framing peer network URL."""
-    raw = os.getenv("ARTZY_FRAMING_NETWORK_URL", "").strip()
-    if not raw or len(raw) > 1500:
-        return ""
-    try:
-        parsed = urlsplit(raw)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            return ""
-        if parsed.path.rstrip("/").split("/")[-1] != "framing_advisor":
-            return ""
-        current_host = request.headers.get("x-forwarded-host", request.headers.get("host", "")).split(",", 1)[0].strip().lower()
-        if current_host and parsed.netloc.lower() == current_host:
-            return ""
-        return raw.rstrip("/")
-    except (ValueError, TypeError):
-        return ""
-
 
 @app.get("/health", tags=["operations"])
 async def health():
     return {"status": "ok", "application": "artzy"}
 
+@app.get("/api/catalogue/search", tags=["catalogue"])
+async def search_public_artworks(q: str = "", page: int = 1, page_size: int = 24, mode: str = "all"):
+    """Search dynamic public Canadian collection records for visual discovery."""
+    if len(q) > 160:
+        raise HTTPException(status_code=422, detail="Search text is too long.")
+    if mode not in {"all", "collection"}:
+        raise HTTPException(status_code=422, detail="Unsupported catalogue mode.")
+    try:
+        payload = await search_art_collection(q, page, page_size)
+        return JSONResponse(payload, headers={"Cache-Control": "public, max-age=900, stale-while-revalidate=3600"})
+    except (httpx.HTTPError, OSError, ValueError, UnicodeError):
+        return JSONResponse({"sourceAvailable": False, "source": "Canadian public collections", "artworks": [], "page": max(1, page), "pageSize": max(1, min(48, page_size)), "total": 0, "hasMore": False}, headers={"Cache-Control": "public, max-age=60"})
 
-@app.post("/api/tear-sheets/pdf", tags=["exports"])
-async def export_tear_sheet(payload: TearSheetRequest):
-    """Return a downloadable PDF without persisting client/project data."""
-    pdf_bytes = build_tear_sheet_pdf(payload)
-    safe_name = "-".join("".join(ch.lower() if (ch.isascii() and ch.isalnum()) else "-" for ch in payload.project_name).strip("-").split())
-    filename = (safe_name or "artzy-project")[:72] + "-tear-sheet.pdf"
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+@app.get("/api/artists/search", tags=["catalogue"])
+async def search_public_artists(q: str = "", page: int = 1, page_size: int = 24):
+    if len(q) > 160:
+        raise HTTPException(status_code=422, detail="Search text is too long.")
+    try:
+        records = await load_catalogue_records()
+        payload = search_catalogue_artists(records, q, page, page_size)
+        return JSONResponse(payload, headers={"Cache-Control": "public, max-age=900, stale-while-revalidate=3600"})
+    except (httpx.HTTPError, OSError, ValueError, UnicodeError):
+        return JSONResponse({"sourceAvailable": False, "source": "Canadian public collections", "artists": [], "page": max(1, page), "pageSize": max(1, min(48, page_size)), "total": 0, "hasMore": False}, headers={"Cache-Control": "public, max-age=60"})
 
+@app.get("/api/catalogue/artwork/{artwork_id}", tags=["catalogue"])
+async def get_public_artwork(artwork_id: str):
+    if not artwork_id.startswith(("ontario-art-", "mac-art-")):
+        raise HTTPException(status_code=404, detail="Artwork not found.")
+    try:
+        artwork_record = await get_catalogue_artwork(artwork_id)
+    except (httpx.HTTPError, OSError, ValueError, UnicodeError):
+        raise HTTPException(status_code=503, detail="The public collection catalogue is temporarily unavailable.")
+    if not artwork_record:
+        raise HTTPException(status_code=404, detail="Artwork not found.")
+    return artwork_record
+
+_COLLECTION_IMAGE_CACHE: dict[str, tuple[float, bytes, str, str]] = {}
+_COLLECTION_IMAGE_LOCKS: dict[str, asyncio.Lock] = {}
+_COLLECTION_IMAGE_HOSTS: Final[set[str]] = {"macrepertoire.macm.org", "images.ontario.ca", "live.staticflickr.com"}
+
+@app.get("/collection-image/{artwork_id}", include_in_schema=False)
+async def collection_artwork_image(artwork_id: str):
+    """Same-origin cached image relay for source-cleared collection artwork images."""
+    cached = _COLLECTION_IMAGE_CACHE.get(artwork_id)
+    if cached and cached[0] > time.monotonic():
+        body, content_type, digest = cached[1], cached[2], cached[3]
+    else:
+        lock = _COLLECTION_IMAGE_LOCKS.setdefault(artwork_id, asyncio.Lock())
+        async with lock:
+            cached = _COLLECTION_IMAGE_CACHE.get(artwork_id)
+            if cached and cached[0] > time.monotonic():
+                body, content_type, digest = cached[1], cached[2], cached[3]
+            else:
+                record = await get_catalogue_artwork(artwork_id)
+                image_url = str((record or {}).get("imageUrl") or "")
+                parsed = urlsplit(image_url)
+                host = (parsed.hostname or "").lower()
+                allowed = host in _COLLECTION_IMAGE_HOSTS or bool(re.fullmatch(r"farm\d+\.staticflickr\.com", host))
+                if parsed.scheme != "https" or not allowed or parsed.username or parsed.password:
+                    raise HTTPException(status_code=404, detail="Image record not found.")
+                if host == "macrepertoire.macm.org" and not parsed.path.startswith("/domaine-public/"):
+                    raise HTTPException(status_code=404, detail="Image record not found.")
+                async with httpx.AsyncClient(timeout=httpx.Timeout(18.0, connect=6.0), follow_redirects=True) as client:
+                    upstream = await client.get(image_url, headers={"Accept":"image/avif,image/webp,image/apng,image/*,*/*;q=0.8","User-Agent":"artzy/1.0 (Canadian artwork discovery)","Referer":str((record or {}).get("sourceUrl") or "https://macm.org/")})
+                if upstream.status_code != 200 or (upstream.url.host or "").lower() not in _COLLECTION_IMAGE_HOSTS or ((upstream.url.host or "").lower() == "macrepertoire.macm.org" and not upstream.url.path.startswith("/domaine-public/")):
+                    raise HTTPException(status_code=502, detail="The image source did not return an artwork image.")
+                body = upstream.content
+                content_type = upstream.headers.get("content-type", "").split(";",1)[0].lower()
+                if len(body) > ARTWORK_IMAGE_MAX_BYTES or not _valid_image_payload(content_type, body):
+                    raise HTTPException(status_code=502, detail="The image source did not return a supported image format.")
+                digest = hashlib.sha256(body).hexdigest()
+                _COLLECTION_IMAGE_CACHE[artwork_id] = (time.monotonic() + ARTWORK_IMAGE_CACHE_TTL, body, content_type, digest)
+    return Response(body, media_type=content_type, headers={"Cache-Control":"public, max-age=21600, s-maxage=86400, stale-while-revalidate=604800","ETag":f'"{digest}"',"X-Content-Type-Options":"nosniff","Content-Disposition":"inline"})
 
 MCP_URL_PLACEHOLDER = "https://artzy-agent-mcp.invalid/api/mcp"
 NETWORK_URL_PLACEHOLDER = "https://artzy-agent.invalid/artzy"
