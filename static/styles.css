@@ -1000,3 +1000,102 @@ html, body, body *, button, input, select, textarea {
 
 
 /* Provider connection controls are a first-class Settings workflow. */
+
+/* Settings is a first-class destination for provider configuration. */
+.app-dialog {
+  width: min(760px, calc(100vw - 2rem));
+  max-width: 760px;
+  max-height: min(88dvh, 900px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 22px 70px #07192355;
+}
+.app-dialog::backdrop { background: #08192388; backdrop-filter: blur(2px); }
+.dialog-shell { display: flex; flex-direction: column; max-height: min(88dvh, 900px); min-width: 0; }
+.dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.15rem 1.4rem; border-bottom: 1px solid var(--line); background: var(--surface); }
+.dialog-heading h2 { margin: 0; font: 600 1.35rem/1.25 var(--app-font); letter-spacing: -.02em; }
+.dialog-content { display: grid; gap: 1.25rem; padding: 1.25rem 1.4rem 1.5rem; overflow-y: auto; }
+.settings-section { min-width: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.settings-section-title { display: flex; align-items: center; justify-content: space-between; margin: 0 0 1rem; }
+.settings-section-title h3 { margin: 0; font: 600 1.08rem/1.3 var(--app-font); }
+.settings-provider-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem 1.15rem; }
+.settings-provider-grid .field { min-width: 0; gap: .4rem; }
+.settings-provider-grid .field label { font-size: .86rem; font-weight: 600; }
+.settings-provider-grid input,.settings-provider-grid select { width: 100%; min-height: 3rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 4px; color: var(--ink); background: var(--bg); font-size: .95rem; }
+.settings-provider-grid input:disabled { opacity: .6; }
+.settings-provider-url,.settings-provider-key { grid-column: 1 / -1; }
+.settings-provider-key .api-key-control { display: grid; grid-template-columns: minmax(0,1fr) 5.2rem; gap: .55rem; }
+.settings-provider-key .api-key-control .button { min-height: 3rem; }
+.settings-provider-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; margin-top: 1.1rem; }
+.settings-provider-actions .button { min-height: 2.85rem; }
+.settings-provider-actions .text-button { min-height: 2.85rem; padding: .5rem .7rem; }
+.settings-status { min-height: 1.2rem; margin: .65rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.5; overflow-wrap: anywhere; }
+.settings-backup-section { background: var(--surface-2); }
+.settings-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.settings-actions .button { min-height: 2.7rem; }
+
+/* Composer controls have a fixed, usable Send target and a fluid message field. */
+.global-composer {
+  grid-template-columns: minmax(0,1fr) 7.25rem;
+  align-items: stretch;
+  gap: .85rem;
+  padding: 1rem 1.5rem;
+}
+.global-composer textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 4.35rem;
+  max-height: 10rem;
+  padding: .9rem 1rem;
+  resize: vertical;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.global-composer .button {
+  width: 7.25rem;
+  min-width: 7.25rem;
+  min-height: 4.35rem;
+  align-self: stretch;
+  padding: .75rem 1rem;
+  font-size: .98rem;
+}
+@media (max-width: 760px) {
+  .app-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .dialog-shell { max-height: calc(100dvh - 1rem); }
+  .dialog-heading { padding: .95rem 1rem; }
+  .dialog-content { padding: .85rem; gap: .85rem; }
+  .settings-section { padding: .95rem; }
+  .settings-provider-grid { grid-template-columns: 1fr; gap: .8rem; }
+  .settings-provider-url,.settings-provider-key { grid-column: auto; }
+  .global-composer { grid-template-columns: minmax(0,1fr) 6rem; gap: .55rem; padding: .8rem 1rem; }
+  .global-composer .button { width: 6rem; min-width: 6rem; min-height: 3.8rem; }
+  .global-composer textarea { min-height: 3.8rem; padding: .75rem .8rem; }
+}
+@media (max-width: 420px) {
+  .settings-provider-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .settings-provider-actions .text-button { grid-column: 1 / -1; justify-self: start; }
+}
+
+.dialog-heading .icon-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: 400 1.45rem/1 var(--app-font);
+}
+.dialog-heading .icon-close:hover { background: var(--surface-2); }

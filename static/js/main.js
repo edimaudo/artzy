@@ -911,10 +911,9 @@ async function sendCuratorMessage(request) {
   const assistantInput = $('#assistant-curator-input');
   if (!isProviderReady()) {
     if (assistantInput) assistantInput.value = clean;
-    $('#assistant-provider-settings').open = true;
-    $('#router-status').textContent = 'Add your provider details below, then send your question.';
-    setAssistantOpen(true, {focus:false});
-    $('#router-provider')?.focus();
+    $('#router-status').textContent = 'Select an AI provider and save the connection.';
+    setDialogOpen('settings-dialog', true);
+    requestAnimationFrame(() => $('#router-provider')?.focus());
     return;
   }
   if (assistantInput) assistantInput.value = '';
@@ -1039,10 +1038,10 @@ function populateProviderForm() {
   $('#router-key-toggle').setAttribute('aria-pressed','false');
   $('#router-key-toggle').setAttribute('aria-label','Show API key');
   $('#router-status').textContent = '';
-  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 }
 
 function openSettings() {
+  populateProviderForm();
   setDialogOpen('settings-dialog', true);
 }
 
@@ -1078,10 +1077,7 @@ async function saveProvider() {
     status.textContent = 'Provider settings could not be saved in this browser. Check IndexedDB and try again.';
     return;
   }
-  status.textContent = isProviderReady(getSettings())
-    ? 'Provider settings saved. Ask artzy is ready to use this connection.'
-    : (getProviderDefaults(settings.provider).needsKey ? 'Provider details saved. Add an API key to enable Ask artzy.' : 'Provider settings saved.');
-  $('#assistant-provider-summary').textContent = 'AI provider and API key';
+  status.textContent = isProviderReady(getSettings()) ? 'Settings saved.' : 'Settings saved. Complete the required connection fields to use Ask artzy.';
 }
 
 
@@ -1319,7 +1315,6 @@ $('#router-clear').addEventListener('click', () => {
   clearProviderCredentials();
   $('#router-key').value = '';
   $('#router-status').textContent = 'API key cleared from this browser tab.';
-  $('#assistant-provider-summary').textContent = 'AI provider and API key';
 });
 $('#router-test').addEventListener('click', async () => {
   const settings = providerFromForm();
@@ -1349,7 +1344,6 @@ if (!initialStorageStatus.persistent) {
 }
 setPreferences();
 populateProviderForm();
-$('#assistant-provider-settings').open = false;
 renderArtists();
 void loadArtists();
 renderLandingPage();

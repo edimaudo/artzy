@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261231-dynamic-catalogue-v13">
+  <link rel="stylesheet" href="/static/styles.css?v=20261231-settings-layout-v14">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -175,12 +175,11 @@
       <header class="assistant-panel-heading">
         <div class="assistant-heading-copy">
           <h2 id="assistant-heading">Ask artzy</h2>
-          <p>Search artists and artworks, explore art topics, and save acquisition options. Your conversation stays with you as you move through artzy.</p>
+          
         </div>
         <button type="button" class="icon-close assistant-hide-button" id="assistant-hide" aria-label="Hide Ask artzy">×</button>
       </header>
       <div class="global-conversation" id="global-conversation" role="log" aria-label="Conversation with artzy" aria-live="polite" aria-relevant="additions text">
-        <div class="message assistant-message"><p>Ask about artists, artworks, art history, materials, techniques or collecting. I can search artzy’s catalogue and learning library, explain a selected artwork and help save an acquisition option.</p></div>
       </div>
       <div class="global-chat-suggestions" aria-label="Suggested requests">
         <button type="button" class="suggestion" data-prompt="Find Canadian artworks with blue and green colours, under $1,000, and show me the available listing details.">Find artwork</button>
@@ -192,17 +191,6 @@
         <textarea id="assistant-curator-input" rows="2" placeholder="Ask about art, artists, materials or collecting…"></textarea>
         <button type="submit" class="button primary">Send</button>
       </form>
-      <details class="assistant-provider-settings" id="assistant-provider-settings">
-        <summary id="assistant-provider-summary">AI provider and API key</summary>
-        <div class="ask-provider-fields">
-          <div class="field"><label for="router-provider">AI provider</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
-          <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Enter a model name"></div>
-          <div class="field"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1"></div>
-          <div class="field provider-key-field"><label for="router-key">API key <span class="optional-label">(not required for local Ollama)</span></label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste your API key" aria-describedby="router-key-help"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div><p class="provider-key-help" id="router-key-help">Your key stays in this browser tab. It is not saved in IndexedDB, included in backups or shared with external agent sites.</p></div>
-          <div class="ask-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save connection</button><button type="button" class="text-button danger" id="router-clear">Clear key</button></div>
-          <p class="settings-status" id="router-status" role="status" aria-live="polite"></p>
-        </div>
-      </details>
     </section>
     <button type="button" class="assistant-launcher" id="assistant-toggle" aria-controls="artzy-assistant-panel" aria-expanded="false" aria-label="Open Ask artzy">
       <span class="assistant-open-label">Ask artzy</span><span class="assistant-close-label" hidden>Close Ask artzy</span>
@@ -212,8 +200,23 @@
   <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-shell" id="settings-shell">
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button type="button" class="icon-close" data-close-dialog="settings-dialog" aria-label="Close settings">×</button></div>
-      <div class="dialog-content">
-        <section class="settings-section"><h3>Backup and restore</h3><p class="settings-help">Saved on this device in IndexedDB. Data does not sync across devices. AI credentials are excluded.</p><div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div><p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p></section>
+      <div class="dialog-content settings-content">
+        <section class="settings-section settings-provider-section" aria-labelledby="provider-settings-heading">
+          <div class="settings-section-title"><h3 id="provider-settings-heading">AI provider</h3></div>
+          <div class="settings-provider-grid">
+            <div class="field"><label for="router-provider">Provider</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
+            <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Model name"></div>
+            <div class="field settings-provider-url"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1"></div>
+            <div class="field settings-provider-key"><label for="router-key">API key</label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste API key"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div></div>
+          </div>
+          <div class="settings-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save settings</button><button type="button" class="text-button danger" id="router-clear">Clear API key</button></div>
+          <p class="settings-status" id="router-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="settings-section settings-backup-section" aria-labelledby="backup-settings-heading">
+          <div class="settings-section-title"><h3 id="backup-settings-heading">Backup and restore</h3></div>
+          <div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div>
+          <p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p>
+        </section>
       </div>
     </div>
   </dialog>
@@ -230,6 +233,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261231-dynamic-catalogue-v13"></script>
+  <script type="module" src="/static/js/main.js?v=20261231-settings-layout-v14"></script>
 </body>
 </html>
