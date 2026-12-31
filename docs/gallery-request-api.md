@@ -1,6 +1,6 @@
 # Artwork provider request API contract
 
-Each gallery, artist collective or other artwork source may have its own request API URL configured in **Settings → Provider connections**. A request is routed to the endpoint belonging to the selected artwork's originating provider. The browser sends a `POST` with `credentials: omit`, `redirect: error`, JSON content type and an `Idempotency-Key` header.
+Each gallery, artist collective or other artwork source may expose a request API URL through its visitor-configured provider connection in **Settings → Gallery and service connections**, or through a separately deployed integration. A request is routed only to the endpoint belonging to the selected artwork's originating provider; it never falls through to a different source. Built-in Saatchi Art Canada reference listings have no artzy transaction endpoint and do not offer a hold or rental request until the source itself supplies a real transaction service. The browser sends a `POST` with `credentials: omit`, `redirect: error`, JSON content type and an `Idempotency-Key` header. The eight curated Saatchi Art snapshot listings do not provide artzy with a transaction API, so hold/rental/consultation controls are not shown for those works.
 
 ## Request body
 
@@ -51,4 +51,4 @@ The status endpoint must accept `GET` and return the same `receipt_id` plus a re
 
 ## Browser data and provider responsibilities
 
-Request history, receipt IDs, buyer name, delivery city, artwork snapshot and project linkage are stored in IndexedDB on the current browser origin. They are not sent to artzy's FastAPI server and are not synchronized across devices. The source provider is responsible for inventory, request validation, authoritative hold expiry, booking, rental/purchase agreements, payments, cancellations and commercial terms. The provider should implement idempotency using the request ID and return stable receipts.
+Request history, receipt IDs, buyer name, delivery city and artwork snapshot are stored in IndexedDB on the current browser origin. They are not sent to artzy's FastAPI server and are not synchronized across devices. The source provider is responsible for inventory, request validation, authoritative hold expiry, booking, rental/purchase agreements, payments, cancellations and commercial terms. The provider should implement idempotency using the request ID and return stable receipts.

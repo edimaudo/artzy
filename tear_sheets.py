@@ -154,7 +154,7 @@ def _p(value: str | None, fallback: str = "Not supplied") -> str:
 
 
 def build_tear_sheet_pdf(request: TearSheetRequest) -> bytes:
-    """Create an in-memory PDF. No catalogue values or images are fetched server-side."""
+    """Create an in-memory PDF from the approved artwork snapshots and image data supplied by the browser."""
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer,
@@ -202,15 +202,15 @@ def build_tear_sheet_pdf(request: TearSheetRequest) -> bytes:
     headings = ["Image", "Artwork", "Artist", "Medium", "Dimensions", "Acquisition", "Purchase"] + (["Trade"] if request.include_trade_pricing else []) + ["Monthly rent", "Rental credit", "Availability"]
     data = [[Paragraph(f"<b>{escape(label)}</b>", small_style) for label in headings]]
     for item in request.items:
-        image_cell = Paragraph("Image unavailable", small_style)
+        image_cell = Paragraph("", small_style)
         if item.image_data:
             try:
                 encoded = item.image_data.split(",",1)[1]
                 raw_image = base64.b64decode(encoded, validate=True)
                 image_cell = PDFImage(BytesIO(raw_image), width=.68*inch, height=.68*inch, kind="proportional", hAlign="LEFT")
             except Exception:
-                # The image is optional. A broken image must not prevent metadata export.
-                image_cell = Paragraph("Image unavailable", small_style)
+                # A failed remote image is omitted without adding source-error copy.
+                image_cell = Paragraph("", small_style)
         data.append([
             image_cell,
             Paragraph(f"<b>{_p(item.title)}</b><br/>{_p(item.city, '')}" + (f"<br/><font size='7'>{_p(item.catalogue_source)}</font>" if item.catalogue_source else '') + ("<br/><font color='#9b4c24' size='7'><b>SAMPLE LISTING — ILLUSTRATIVE ONLY</b></font>" if item.sample else ''), body_style),

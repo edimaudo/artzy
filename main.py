@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
+import httpx
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -32,9 +36,107 @@ LANDING_FEATURED_ARTWORK: Final[dict[str, str]] = {
     "title": "Rapids",
     "artist": "Alexandra Romano",
     "meta": "Alexandra Romano · Acrylic on canvas · 2016",
-    "image_url": "https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg",
-    "fallback_image_url": "https://alexandraromanoart.com/cdn/shop/files/Rapids_by_Alexandra_Romano_Unique_Abstracts_for_Sale.jpg?v=1765309722&width=1946",
+    "image_url": "/artwork-image/saatchi-rapids",
+    "fallback_image_url": "https://alexandraromanoart.com/cdn/shop/files/rn-image_picker_lib_temp_0a7bd489-31e2-4e4f-b270-99e70d6dcd41.jpg?v=1765208350&width=1946",
 }
+
+# Curated source-image allow-list. The route accepts artwork IDs, never arbitrary
+# URLs, preventing it from becoming an open proxy or SSRF surface.
+ARTWORK_IMAGE_SOURCES: Final[dict[str, tuple[tuple[str, str], ...]]] = {
+    "saatchi-2023-21": (("https://images.saatchiart.com/saatchi/80086/art/10376959/9439575-TQKXGZHY-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-2023-21/80086/10376959/view"),),
+    "saatchi-canada-place-vancouver": (("https://images.saatchiart.com/saatchi/1030170/art/7358699/6427905-KJYHHDFM-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Canada-Place-Vancouver/1030170/7358699/view"),),
+    "saatchi-morning-stillness": (("https://images.saatchiart.com/saatchi/2131447/art/10005639/9068557-UIMHUMCH-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Morning-Stillness/2131447/10005639/view"),),
+    "saatchi-rapids": (
+        ("https://images.saatchiart.com/saatchi/809133/art/3204914/2274801-BRAUXYLC-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Rapids/809133/3014174/view"),
+        ("https://alexandraromanoart.com/cdn/shop/files/rn-image_picker_lib_temp_0a7bd489-31e2-4e4f-b270-99e70d6dcd41.jpg?v=1765208350&width=1946", "https://alexandraromanoart.com/"),
+    ),
+    "saatchi-canadian-prairie": (("https://images.saatchiart.com/saatchi/18349/art/10688635/9751121-LERROBRS-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Canadian-Prairie/18349/10688635/view"),),
+    "saatchi-in-langley": (("https://images.saatchiart.com/saatchi/507877/art/4757453/3827285-HSC00001-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-in-Langley/507877/4296204/view"),),
+    "saatchi-distance-seascape-sunset": (("https://images.saatchiart.com/saatchi/1868016/art/8802248/7865651-XJHDKFSH-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Distance-Seascape-Sunset/1868016/8802248/view"),),
+    "saatchi-untitled-steve-byrnes": (("https://images.saatchiart.com/saatchi/828057/art/12769605/11831783-RRRIPZIT-7.jpg", "https://www.saatchiart.com/en-ca/art/Painting-Untitled/828057/12769605/view"),),
+}
+ARTWORK_IMAGE_MAX_BYTES: Final[int] = 12 * 1024 * 1024
+ARTWORK_IMAGE_CACHE_TTL: Final[int] = 6 * 60 * 60
+_ARTWORK_IMAGE_CACHE: dict[str, tuple[float, bytes, str, str]] = {}
+_ARTWORK_IMAGE_LOCKS: dict[str, asyncio.Lock] = {}
+_ARTWORK_IMAGE_HOSTS: Final[set[str]] = {"images.saatchiart.com", "alexandraromanoart.com", "www.alexandraromanoart.com", "cdn.shopify.com"}
+
+
+def _valid_image_payload(content_type: str, body: bytes) -> bool:
+    mime = content_type.split(";", 1)[0].strip().lower()
+    if mime not in {"image/jpeg", "image/png", "image/webp", "image/avif"}:
+        return False
+    return (
+        body.startswith(b"\xff\xd8\xff")
+        or body.startswith(b"\x89PNG\r\n\x1a\n")
+        or (len(body) >= 12 and body[:4] == b"RIFF" and body[8:12] == b"WEBP")
+        or (len(body) >= 12 and b"ftypavif" in body[:16])
+    )
+
+
+async def _fetch_curated_artwork_image(artwork_id: str) -> tuple[bytes, str, str]:
+    cached = _ARTWORK_IMAGE_CACHE.get(artwork_id)
+    if cached and cached[0] > time.monotonic():
+        return cached[1], cached[2], cached[3]
+    stale = cached
+    lock = _ARTWORK_IMAGE_LOCKS.setdefault(artwork_id, asyncio.Lock())
+    async with lock:
+        cached = _ARTWORK_IMAGE_CACHE.get(artwork_id)
+        if cached and cached[0] > time.monotonic():
+            return cached[1], cached[2], cached[3]
+        if cached:
+            stale = cached
+        sources = ARTWORK_IMAGE_SOURCES.get(artwork_id, ())
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=False) as client:
+            for source_url, referer in sources:
+                try:
+                    request_url = source_url
+                    upstream = None
+                    for _ in range(4):
+                        async with client.stream("GET", request_url, headers={
+                            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                            "User-Agent": "Mozilla/5.0 (compatible; artzy/1.0; +https://artzy.ca)",
+                            "Referer": referer,
+                        }) as response:
+                            final_host = (response.url.host or "").lower()
+                            if final_host not in _ARTWORK_IMAGE_HOSTS:
+                                break
+                            if response.status_code in {301,302,303,307,308}:
+                                location = response.headers.get("location")
+                                if not location:
+                                    break
+                                redirected = urlsplit(urljoin(str(response.url), location))
+                                if redirected.scheme != "https" or (redirected.hostname or "").lower() not in _ARTWORK_IMAGE_HOSTS:
+                                    break
+                                request_url = urljoin(str(response.url), location)
+                                continue
+                            if response.status_code != 200:
+                                break
+                            content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+                            declared_size = response.headers.get("content-length")
+                            if declared_size and declared_size.isdigit() and int(declared_size) > ARTWORK_IMAGE_MAX_BYTES:
+                                break
+                            chunks: list[bytes] = []
+                            total = 0
+                            async for chunk in response.aiter_bytes():
+                                total += len(chunk)
+                                if total > ARTWORK_IMAGE_MAX_BYTES:
+                                    chunks.clear()
+                                    break
+                                chunks.append(chunk)
+                            body = b"".join(chunks)
+                            if not body or len(body) > ARTWORK_IMAGE_MAX_BYTES or not _valid_image_payload(content_type, body):
+                                break
+                            digest = hashlib.sha256(body).hexdigest()
+                            _ARTWORK_IMAGE_CACHE[artwork_id] = (time.monotonic() + ARTWORK_IMAGE_CACHE_TTL, body, content_type, digest)
+                            return body, content_type, digest
+                    # Move to the next verified artwork-specific source on refusal or invalid payload.
+                except (httpx.HTTPError, OSError, ValueError):
+                    continue
+        if stale:
+            # Prefer a slightly older verified image to an empty artwork frame.
+            return stale[1], stale[2], stale[3]
+    raise HTTPException(status_code=503, detail="Image relay temporarily unavailable.")
 
 app = FastAPI(
     title="artzy",
@@ -97,7 +199,7 @@ async def add_security_headers(request: Request, call_next):
 @app.exception_handler(404)
 async def render_not_found(request: Request, exc: HTTPException):
     # API, agent resources and static assets retain machine-readable 404 responses.
-    if request.url.path.startswith(("/api/", "/static/")) or request.url.path.endswith(".json"):
+    if request.url.path.startswith(("/api/", "/static/", "/artwork-image/")) or request.url.path.endswith(".json"):
         return await http_exception_handler(request, exc)
     return _templates.TemplateResponse(
         request=request,
@@ -144,6 +246,24 @@ async def learn(request: Request):
 @app.get("/collection", include_in_schema=False)
 async def collection(request: Request):
     return _render_app(request, "collection")
+
+
+@app.get("/artwork-image/{artwork_id}", include_in_schema=False)
+async def artwork_image(artwork_id: str):
+    """Serve only the curated artwork files through a same-origin cached image route."""
+    if artwork_id not in ARTWORK_IMAGE_SOURCES:
+        raise HTTPException(status_code=404, detail="Artwork image not found.")
+    body, content_type, digest = await _fetch_curated_artwork_image(artwork_id)
+    return Response(
+        content=body,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=21600, s-maxage=86400, stale-while-revalidate=604800",
+            "ETag": f'"{digest}"',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        },
+    )
 
 
 @app.get("/artwork/{artwork_id}", include_in_schema=False)

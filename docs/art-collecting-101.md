@@ -1,10 +1,13 @@
 # Art Collecting 101 content and editorial boundaries
 
-The browser guide library is in `static/js/data/guides.js`. It is organized into three paths:
+The browser guide library is in `static/js/data/guides.js`. Learn about art presents four sections:
 
-- Materials and care: media, prints and editions, framing, preventive care, and lighting.
-- Canadian art histories: a general orientation, the Group of Seven, Inuit art and Kinngait, and distinct First Nations, Inuit and Métis histories.
-- Collecting and buying: provenance and authenticity, buyer due diligence, and rent-to-own terms.
+- **History:** Canadian art history, the Group of Seven, Inuit art and Kinngait, and First Nations, Inuit and Métis artists.
+- **Materials and techniques:** painting and drawing materials, printmaking and editions.
+- **Display and care:** framing, preventive care and lighting.
+- **Collecting and buying:** provenance and authenticity, buyer due diligence and rental/purchase terms.
+
+Search looks through guide titles, section headings, summaries, article text and linked-source titles. A search result opens the highest-relevance full guide and presents related guides separately.
 
 Each guide contains a short introduction, topic sections, an editorial qualification and further-reading links. Source links are selected from public-facing museum, conservation, art-history and professional resources. The app does not scrape those sites at runtime and does not claim that the linked source has verified any particular catalogue listing.
 

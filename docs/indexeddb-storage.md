@@ -2,7 +2,7 @@
 
 ## Storage model
 
-The gallery application uses the browser's native IndexedDB API. The database is named `artzy-browser-data`, currently uses schema version `1`, and stores application records in the `records` object store. Records are keyed by stable names such as `collection`, `projects`, `gallery-requests`, `preferences` and `settings`. A legacy room-state record may remain from older versions but is not used by the current interface.
+The gallery application uses the browser's native IndexedDB API. The database is named `artzy-browser-data`, currently uses schema version `1`, and stores application records in the `records` object store. Records are keyed by stable names: `collection`, `acquisition-selection`, `gallery-requests`, `preferences` and `settings`. Older `projects` and `room` records are no longer part of the current product. Legacy project artwork items are consolidated into `acquisition-selection` at startup so saved artwork options are retained without recreating project or proposal workflows.
 
 The FastAPI server does not store customer collections, acquisition selections, request history or preference records. No Supabase client, Supabase credentials, remote user database or account service is part of the application.
 

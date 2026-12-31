@@ -1,6 +1,6 @@
 # Framing and art-logistics provider contract
 
-A framing or logistics provider can be registered in **Settings → Provider connections** with its published agent-network URL. artzy supports multiple providers and does not require or preselect a particular vendor. It does not contact a provider origin until the visitor approves a consent dialog naming the provider, origin, purpose and exact fields to be shared.
+A framing or logistics provider can be configured in **Settings → Gallery and service connections** by entering its published HTTPS network URL, which must end in `/framing_advisor`. A deployment may also supply `ARTZY_FRAMING_NETWORK_URL`. The provider name and network URL are stored with the provider connection. When an artwork comes from a configured catalogue provider, artzy uses only the framing network associated with that same provider; it does not send a quote request to another gallery's framer. Saving the URL does not contact the peer. Before the first contact, artzy shows the provider name, exact origin, purpose and exact request fields and waits for approval. Each additional origin requires its own consent. The public manifest, links and exact network definition must be CORS-readable by artzy's browser runtime.
 
 ## Request context shared after consent
 
@@ -12,7 +12,7 @@ Only these values are sent to the locally running peer agent:
 - `requested_glazing`
 - `delivery_city`
 
-The request excludes the visitor's model-provider key, conversation history, collections, other acquisition items and private `sly_data` context. The peer's manifest and network must be served over HTTPS with browser CORS headers. The manifest must publish the exact network name matching the configured URL. Any additional origin requires its own consent.
+The request excludes the visitor's model-provider key, conversation history, saved collection, acquisition selections and private `sly_data` context. The peer's manifest and network must be served over HTTPS with browser CORS headers. The manifest must publish the exact network name matching the configured URL. Any additional origin requires its own consent.
 
 ## Required peer response
 

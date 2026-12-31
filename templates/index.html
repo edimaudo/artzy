@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261230-artwork-images-v9">
+  <link rel="stylesheet" href="/static/styles.css?v=20261231-feature-completion-v11">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -137,10 +137,12 @@
           <details class="framing-request-panel" id="framing-request-panel">
             <summary>Framing and delivery quote</summary>
             <div class="framing-request-fields">
+              <div class="field"><label for="framing-provider-select">Framing provider</label><select id="framing-provider-select"><option value="">Choose a connected framing provider</option></select></div>
               <div class="field"><label for="framing-moulding">Moulding preference</label><input id="framing-moulding" maxlength="100" placeholder="e.g. slim natural wood"></div>
               <div class="field"><label for="framing-glazing">Glazing preference</label><select id="framing-glazing"><option value="UV-filtering acrylic">UV-filtering acrylic</option><option value="Standard acrylic">Standard acrylic</option><option value="No preference">No preference — advise me</option></select></div>
               <div class="field"><label for="framing-city">Delivery city</label><input id="framing-city" maxlength="100" autocomplete="address-level2" placeholder="City"></div>
-              <button type="button" class="button secondary full-width" id="framing-quote-request">Request framing quote</button>
+              <button type="button" class="button secondary full-width" id="open-provider-settings">Manage framing providers in Settings</button>
+              <button type="button" class="button secondary full-width" id="framing-quote-request" disabled>Request framing quote</button>
               <p class="settings-help" id="framing-service-status" role="status"></p>
             </div>
             <div class="framing-quote-breakdown" id="framing-quote-breakdown" aria-live="polite">No framing quote has been requested for this artwork.</div>
@@ -171,8 +173,17 @@
 
     <section class="page collection-page" id="collection-view" {% if initial_view != 'collection' %}hidden{% endif %} aria-labelledby="collection-heading">
       <div class="section-title"><div><h1 id="collection-heading">My collection</h1><p>Artwork you have saved using the heart button.</p></div></div>
-      <div class="art-grid" id="collection-grid"></div>
-      <div class="collection-empty empty-state" id="collection-empty"><p>Your collection is empty. Save an artwork with the heart button to keep it here.</p><button type="button" class="button primary" id="collection-browse">Explore the marketplace</button></div>
+      <section class="collection-section" aria-labelledby="collection-saved-artworks-heading">
+        <h2 id="collection-saved-artworks-heading">Saved artworks</h2>
+        <div class="art-grid" id="collection-grid"></div>
+        <div class="collection-empty empty-state" id="collection-empty"><p>Your collection is empty. Save an artwork with the heart button to keep it here.</p><button type="button" class="button primary" id="collection-browse">Explore the marketplace</button></div>
+      </section>
+      <section class="collection-section acquisition-selection-section" aria-labelledby="acquisition-selection-heading">
+        <h2 id="acquisition-selection-heading">Saved acquisition options</h2>
+        <p>Keep the purchase or rental option you selected for an artwork, along with any framing quote you receive.</p>
+        <div class="saved-acquisition-grid" id="acquisition-selection-grid"></div>
+        <p class="empty-state acquisition-selection-empty" id="acquisition-selection-empty">You have not saved an acquisition option yet. Open an artwork in Art Studio and choose “Save acquisition option”.</p>
+      </section>
     </section>
   </main>
 
@@ -217,12 +228,26 @@
   </aside>
 
   <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
-    <form method="dialog" class="dialog-shell" id="settings-form">
+    <div class="dialog-shell" id="settings-shell">
       <div class="dialog-heading"><h2 id="settings-title">Settings</h2><button type="button" class="icon-close" data-close-dialog="settings-dialog" aria-label="Close settings">×</button></div>
       <div class="dialog-content">
-        <section class="settings-section"><h3>Backup and restore</h3><p class="settings-help">Saved on this device in IndexedDB. Data does not sync across devices.</p><div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div><p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p></section>
+        <section class="settings-section provider-connections-settings" aria-labelledby="provider-connections-heading">
+          <h3 id="provider-connections-heading">Gallery and service connections</h3>
+          <p class="settings-help">Connect a gallery or artist catalogue, an artwork request service, or a framing provider. Use HTTPS endpoints that publish the artzy connection format. Artzy asks for approval before contacting an external origin.</p>
+          <form id="provider-connection-form" class="provider-connection-form">
+            <input id="provider-connection-id" type="hidden">
+            <div class="field"><label for="provider-connection-name">Provider name</label><input id="provider-connection-name" maxlength="100" required placeholder="Gallery or service name"></div>
+            <div class="field"><label for="provider-catalogue-url">Artwork catalogue API URL</label><input id="provider-catalogue-url" type="url" inputmode="url" placeholder="https://gallery.example/api/artworks" aria-describedby="provider-catalogue-help"><small id="provider-catalogue-help">GET endpoint returning an artworks array. Cross-origin APIs must allow browser CORS.</small></div>
+            <div class="field"><label for="provider-request-url">Artwork request API URL</label><input id="provider-request-url" type="url" inputmode="url" placeholder="https://gallery.example/api/requests"><small>POST endpoint must return a unique receipt_id. Holds and rentals are not simulated.</small></div>
+            <div class="field"><label for="provider-framing-url">Framing agent network URL</label><input id="provider-framing-url" type="url" inputmode="url" placeholder="https://framer.example/framing_advisor"><small>Published peer network URL. The provider must serve its manifest, network and links with CORS enabled.</small></div>
+            <div class="provider-connection-actions"><button type="submit" class="button primary" id="provider-connection-save">Save connection</button><button type="button" class="button secondary" id="provider-connection-test">Test catalogue</button><button type="button" class="button secondary" id="provider-connection-reset">Clear form</button></div>
+            <p class="settings-status" id="provider-connection-status" role="status" aria-live="polite"></p>
+          </form>
+          <div id="provider-connections-list" class="provider-connections-list" aria-live="polite"></div>
+        </section>
+        <section class="settings-section"><h3>Backup and restore</h3><p class="settings-help">Saved on this device in IndexedDB. Data does not sync across devices. AI credentials are excluded.</p><div class="settings-actions"><button type="button" class="button secondary" id="data-export">Export artzy backup</button><button type="button" class="button secondary" id="data-import">Restore from backup</button><input id="data-import-file" type="file" accept="application/json,.json" hidden></div><p class="settings-status" id="data-backup-status" role="status" aria-live="polite"></p></section>
       </div>
-    </form>
+    </div>
   </dialog>
 
   <dialog class="app-dialog" id="review-dialog" aria-labelledby="review-title">
@@ -237,6 +262,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20261230-artwork-images-v9"></script>
+  <script type="module" src="/static/js/main.js?v=20261231-feature-completion-v11"></script>
 </body>
 </html>
