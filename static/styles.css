@@ -1199,7 +1199,7 @@ html, body, body *, button, input, select, textarea {
 
 
 /* Compact Ask artzy: half the previous 920px desktop width, with a
-   viewport-safe layout and a separate, unobtrusive settings link. */
+   viewport-safe layout and settings in the assistant header. */
 .artzy-assistant-dock {
   width: min(460px, calc(100vw - 2rem));
   max-width: 460px;
@@ -1219,19 +1219,22 @@ html, body, body *, button, input, select, textarea {
 .artzy-assistant-panel .global-composer {
   grid-template-columns: minmax(0,1fr) 5.5rem;
   gap: .45rem .6rem;
-  padding: .8rem 1rem .45rem;
+  padding: .8rem 1rem;
 }
 .artzy-assistant-panel .global-composer .button {
   width: 100%;
   min-width: 0;
 }
-.artzy-assistant-panel .global-composer .assistant-settings-link {
-  grid-column: 1 / -1;
-  justify-self: start;
-  color: var(--accent);
-  padding: .35rem .1rem;
-  min-height: 2rem;
-  font-size: .8rem;
+.artzy-assistant-panel .assistant-header-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex: none;
+}
+.artzy-assistant-panel .assistant-header-actions .assistant-settings-button {
+  min-height: 2.5rem;
+  padding: .5rem .75rem;
+  font-size: .85rem;
 }
 @media (max-width: 760px) {
   .artzy-assistant-dock { width: min(460px, calc(100vw - 1rem)); max-width: 460px; }
