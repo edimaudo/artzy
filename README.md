@@ -10,7 +10,7 @@ artzy is a Canadian art discovery and learning application for art-curious peopl
 - **Marketplace (`/marketplace`)** — searchable, paginated artwork discovery. It combines eight source-linked sales-listing snapshots with image-bearing public collection works from Canadian sources. Sales listings and public collection works are identified separately; museum/public collection works are not offered for sale by artzy.
 - **Art Studio (`/artwork/{id}`)** — selected artwork, grounded curator interpretation and locally saved acquisition choices where applicable. 
 - **My collection (`/collection`)** — browser-local favourites and saved acquisition selections.
-- **Ask artzy** — site-wide bottom-right chat panel, persistent across page navigation for the active tab, with optional BYOK or local Ollama settings.
+- **Ask artzy** — site-wide bottom-right chat panel, persistent across page navigation for the active tab, with a dedicated Settings button in the chat header for BYOK or local Ollama configuration.
 
 There is no separate Home navigation item. The artzy brand links to the landing page.
 

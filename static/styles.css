@@ -1001,7 +1001,7 @@ html, body, body *, button, input, select, textarea {
 
 /* Provider connection controls are a first-class Settings workflow. */
 
-/* Settings is a first-class destination for provider configuration. */
+/* General app dialogs and assistant-only provider configuration. */
 .app-dialog {
   width: min(760px, calc(100vw - 2rem));
   max-width: 760px;
@@ -1099,3 +1099,29 @@ html, body, body *, button, input, select, textarea {
   font: 400 1.45rem/1 var(--app-font);
 }
 .dialog-heading .icon-close:hover { background: var(--surface-2); }
+
+
+/* Ask artzy owns its own settings dialog. Full-width fields keep configuration
+   independent of the conversation and the main app's backup settings. */
+.assistant-panel-heading { align-items: center; }
+.assistant-header-actions { display: flex; align-items: center; gap: .65rem; flex: none; }
+.assistant-header-actions .assistant-settings-button { min-height: 2.5rem; padding: .5rem .95rem; }
+.assistant-settings-dialog { width: min(640px, calc(100vw - 2rem)); max-width: 640px; }
+.assistant-settings-dialog .assistant-settings-content { display: block; padding: 1.35rem 1.4rem 1.5rem; }
+.assistant-settings-dialog .assistant-provider-section { min-width: 0; }
+.assistant-settings-dialog .settings-provider-grid { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.assistant-settings-dialog .settings-provider-url,
+.assistant-settings-dialog .settings-provider-key { grid-column: auto; }
+.assistant-settings-dialog .settings-provider-actions { margin-top: 1.35rem; }
+.assistant-settings-dialog .settings-status:empty { display: none; }
+.assistant-settings-dialog .settings-status:not(:empty) { margin-top: .9rem; }
+@media (max-width: 760px) {
+  .assistant-settings-dialog { width: calc(100vw - 1rem); }
+  .assistant-settings-dialog .assistant-settings-content { padding: 1rem; }
+  .assistant-header-actions { gap: .4rem; }
+  .assistant-header-actions .assistant-settings-button { padding: .5rem .7rem; }
+}
+@media (max-width: 420px) {
+  .assistant-settings-dialog .settings-provider-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .assistant-settings-dialog .settings-provider-actions .button { padding: .5rem; }
+}

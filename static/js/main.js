@@ -911,9 +911,7 @@ async function sendCuratorMessage(request) {
   const assistantInput = $('#assistant-curator-input');
   if (!isProviderReady()) {
     if (assistantInput) assistantInput.value = clean;
-    $('#router-status').textContent = 'Select an AI provider and save the connection.';
-    setDialogOpen('settings-dialog', true);
-    requestAnimationFrame(() => $('#router-provider')?.focus());
+    openAssistantSettings({needsConnection:true});
     return;
   }
   if (assistantInput) assistantInput.value = '';
@@ -1040,9 +1038,12 @@ function populateProviderForm() {
   $('#router-status').textContent = '';
 }
 
-function openSettings() {
+function openAssistantSettings({needsConnection = false} = {}) {
+  if ($('#artzy-assistant-panel').hidden) setAssistantOpen(true, {focus:false});
   populateProviderForm();
-  setDialogOpen('settings-dialog', true);
+  if (needsConnection) $('#router-status').textContent = 'Select an AI provider and save the connection.';
+  setDialogOpen('assistant-settings-dialog', true);
+  if (needsConnection) $('#router-provider').focus();
 }
 
 function providerFromForm() {
@@ -1251,7 +1252,7 @@ $('#ask-artzy-about-selected')?.addEventListener('click', () => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || $('#artzy-assistant-panel').hidden) return;
-  if ($('#review-dialog').open || $('#settings-dialog').open) return;
+  if ($('#review-dialog').open || $('#settings-dialog').open || $('#assistant-settings-dialog').open) return;
   event.preventDefault();
   setAssistantOpen(false);
 });
@@ -1296,7 +1297,8 @@ $('#learn-article').addEventListener('click', (event) => {
 });
 
 // Settings and provider routing.
-$('#settings-open').addEventListener('click', openSettings);
+$('#settings-open').addEventListener('click', () => setDialogOpen('settings-dialog', true));
+$('#assistant-settings-open').addEventListener('click', () => openAssistantSettings());
 $('#data-export').addEventListener('click',downloadArtzyBackup);
 $('#data-import').addEventListener('click',() => $('#data-import-file').click());
 $('#data-import-file').addEventListener('change',(event) => restoreArtzyBackup(event.target.files?.[0]));
@@ -1331,7 +1333,8 @@ $('#router-test').addEventListener('click', async () => {
 $('#review-approve').addEventListener('click', () => resolveReview(true));
 $('#review-cancel').addEventListener('click', () => resolveReview(false));
 $('#review-dialog').addEventListener('cancel', (event) => { event.preventDefault(); resolveReview(false); });
-$('#settings-dialog').addEventListener('cancel', () => setDialogOpen('settings-dialog', false));
+$('#settings-dialog').addEventListener('cancel', (event) => { event.preventDefault(); setDialogOpen('settings-dialog', false); });
+$('#assistant-settings-dialog').addEventListener('cancel', (event) => { event.preventDefault(); setDialogOpen('assistant-settings-dialog', false); });
 
 // Startup.
 window.addEventListener('artzy:storage-error', (event) => {
