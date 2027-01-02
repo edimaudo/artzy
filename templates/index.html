@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20270102-chat-settings-v15">
+  <link rel="stylesheet" href="/static/styles.css?v=20270102-marketplace-chat-v16">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -79,8 +79,9 @@
 
     <section class="page discover-page" id="discover-view" {% if initial_view != 'discover' %}hidden{% endif %} aria-labelledby="discover-heading">
       <div class="discover-intro">
-        <div><h1 id="discover-heading">Marketplace</h1><p class="intro-copy">Discover individual artworks from Canadian public collections and source-linked sales listings. Search by artist, title or medium.</p></div>
+        <h1 id="discover-heading">Marketplace</h1>
       </div>
+      <div class="marketplace-toolbar">
       <form class="search-form marketplace-search" id="search-form" role="search">
         <label class="visually-hidden" for="search-input">Search artwork by artist, title or medium</label>
         <input id="search-input" name="q" type="search" placeholder="Search artwork by artist, title or medium">
@@ -89,6 +90,7 @@
       <div class="catalogue-source-controls">
         <div class="field catalogue-source-field"><label for="catalogue-mode">Explore</label><select id="catalogue-mode"><option value="all">All artwork</option><option value="listings">Sales listings</option><option value="collection">Public collection works</option></select></div>
         <button type="button" class="filter-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">Filters</button>
+      </div>
       </div>
       <form class="filters-panel" id="filters-panel" hidden>
         <div class="field"><label for="filter-city">Artist location</label><select id="filter-city"><option value="">Any location</option></select></div>
@@ -107,7 +109,7 @@
       <p class="catalogue-note visually-hidden" id="catalogue-note" role="status" aria-live="polite"></p>
       <div class="art-grid" id="art-grid" aria-live="polite"></div>
       <p class="empty-state" id="catalogue-empty" hidden>No artwork matches those filters. Try widening your search.</p>
-      <div class="catalogue-pagination"><p id="catalogue-results-summary" role="status" aria-live="polite"></p><button type="button" class="button secondary" id="catalogue-load-more" hidden>Load more artworks</button></div>
+      <div class="catalogue-pagination"><p id="catalogue-results-summary" role="status" aria-live="polite" hidden></p><button type="button" class="button secondary" id="catalogue-load-more" hidden>Load more artworks</button></div>
     </section>
 
     <section class="page workspace-page" id="workspace-view" {% if initial_view != 'workspace' %}hidden{% endif %} aria-labelledby="studio-heading">
@@ -178,7 +180,7 @@
           
         </div>
         <div class="assistant-header-actions">
-          <button type="button" class="button secondary assistant-settings-button" id="assistant-settings-open" aria-haspopup="dialog" aria-controls="assistant-settings-dialog">Settings</button>
+          <button type="button" class="button secondary assistant-settings-button" id="assistant-settings-open" aria-label="Ask artzy settings" aria-haspopup="dialog" aria-controls="assistant-settings-dialog">Settings</button>
           <button type="button" class="icon-close assistant-hide-button" id="assistant-hide" aria-label="Hide Ask artzy">×</button>
         </div>
       </header>
@@ -194,27 +196,28 @@
         <textarea id="assistant-curator-input" rows="2" placeholder="Ask about art, artists, materials or collecting…"></textarea>
         <button type="submit" class="button primary">Send</button>
       </form>
-      <dialog class="app-dialog assistant-settings-dialog" id="assistant-settings-dialog" aria-labelledby="assistant-settings-title">
-        <div class="dialog-shell">
-          <div class="dialog-heading"><h2 id="assistant-settings-title">Assistant settings</h2><button type="button" class="icon-close" data-close-dialog="assistant-settings-dialog" aria-label="Close assistant settings">×</button></div>
-          <div class="dialog-content assistant-settings-content">
-        <section class="assistant-provider-section" aria-label="AI provider">
-          <div class="settings-provider-grid">
-            <div class="field"><label for="router-provider">Provider</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
-            <div class="field settings-provider-url"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1"></div>
-            <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Model name"></div>
-            <div class="field settings-provider-key"><label for="router-key">API key</label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste API key"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div></div>
-          </div>
-          <div class="settings-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save settings</button><button type="button" class="text-button danger" id="router-clear">Clear API key</button></div>
-          <p class="settings-status" id="router-status" role="status" aria-live="polite"></p>
-        </section>
-          </div>
-        </div>
-      </dialog>
+
     </section>
     <button type="button" class="assistant-launcher" id="assistant-toggle" aria-controls="artzy-assistant-panel" aria-expanded="false" aria-label="Open Ask artzy">
       <span class="assistant-open-label">Ask artzy</span><span class="assistant-close-label" hidden>Close Ask artzy</span>
     </button>
+    <dialog class="app-dialog assistant-settings-dialog" id="assistant-settings-dialog" aria-labelledby="assistant-settings-title">
+      <div class="dialog-shell">
+        <div class="dialog-heading"><h2 id="assistant-settings-title">Assistant settings</h2><button type="button" class="icon-close" data-close-dialog="assistant-settings-dialog" aria-label="Close assistant settings">×</button></div>
+        <div class="dialog-content assistant-settings-content">
+      <section class="assistant-provider-section" aria-label="AI provider">
+        <div class="settings-provider-grid">
+          <div class="field"><label for="router-provider">Provider</label><select id="router-provider"><option value="mozilla_otari">Mozilla Otari</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="ollama">Local Ollama</option><option value="custom">Custom OpenAI-compatible endpoint</option></select></div>
+          <div class="field settings-provider-url"><label for="router-base-url">API base URL</label><input id="router-base-url" type="url" inputmode="url" autocomplete="url" placeholder="https://api.example.com/v1"></div>
+          <div class="field"><label for="router-model">Model</label><input id="router-model" autocomplete="off" placeholder="Model name"></div>
+          <div class="field settings-provider-key"><label for="router-key">API key</label><div class="api-key-control"><input id="router-key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste API key"><button type="button" id="router-key-toggle" class="button secondary" aria-controls="router-key" aria-pressed="false">Show</button></div></div>
+        </div>
+        <div class="settings-provider-actions"><button type="button" class="button secondary" id="router-test">Test connection</button><button type="button" class="button primary" id="router-save">Save settings</button><button type="button" class="text-button danger" id="router-clear">Clear API key</button></div>
+        <p class="settings-status" id="router-status" role="status" aria-live="polite"></p>
+      </section>
+        </div>
+      </div>
+    </dialog>
   </aside>
 
   <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
@@ -242,6 +245,6 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20270102-chat-settings-v15"></script>
+  <script type="module" src="/static/js/main.js?v=20270102-marketplace-chat-v16"></script>
 </body>
 </html>

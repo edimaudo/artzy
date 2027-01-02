@@ -1125,3 +1125,78 @@ html, body, body *, button, input, select, textarea {
   .assistant-settings-dialog .settings-provider-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .assistant-settings-dialog .settings-provider-actions .button { padding: .5rem; }
 }
+
+
+/* Marketplace: give search and source filtering one coherent, responsive toolbar. */
+.discover-page .discover-intro { display: block; margin: 0 0 1.75rem; }
+.discover-page .discover-intro h1 { margin: 0; }
+.marketplace-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem 1.5rem;
+  margin: 0 0 2rem;
+  padding: 0 0 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.marketplace-toolbar .marketplace-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  gap: .65rem;
+}
+.marketplace-toolbar .marketplace-search input,
+.marketplace-toolbar .marketplace-search .button,
+.marketplace-toolbar .catalogue-source-field select,
+.marketplace-toolbar .filter-toggle { min-height: 3.25rem; font-size: .95rem; }
+.marketplace-toolbar .marketplace-search input { padding: .75rem 1rem; }
+.marketplace-toolbar .marketplace-search .button { padding: .75rem 1.4rem; }
+.catalogue-source-controls { display: flex; align-items: end; gap: .85rem; min-width: 0; }
+.catalogue-source-field { min-width: 15rem; width: 17rem; gap: .45rem; }
+.catalogue-source-field label { font-size: .85rem; }
+.catalogue-source-field select { padding: .7rem .85rem; }
+.marketplace-toolbar .filter-toggle { padding: .75rem 1.25rem; font-weight: 600; white-space: nowrap; }
+.marketplace-toolbar .filter-toggle[aria-expanded=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.discover-page .filters-panel { padding: 1.5rem; margin: -.5rem 0 2rem; gap: 1.2rem 1.5rem; border-radius: var(--radius); }
+.discover-page .filters-panel .field { gap: .45rem; }
+.discover-page .filters-panel .field input,
+.discover-page .filters-panel .field select { min-height: 3rem; padding: .65rem .8rem; font-size: .9rem; }
+.discover-page .art-grid { gap: 1.75rem; align-items: start; }
+.discover-page .art-card-copy { padding: 1.2rem 1.25rem .45rem; gap: .55rem; }
+.discover-page .art-title { font-size: 1.13rem; }
+.discover-page .art-artist { font-size: .95rem; }
+.discover-page .art-card .card-meta { font-size: .83rem; line-height: 1.5; }
+.discover-page .art-card-bottom { margin-top: .3rem; padding-top: .85rem; }
+.discover-page .card-price { font-size: .92rem; }
+.discover-page .card-open-label { font-size: .83rem; }
+.discover-page .catalogue-pagination { display: flex; flex-direction: column; align-items: center; gap: .75rem; margin-top: 2rem; }
+.discover-page .catalogue-pagination:has(> [hidden]:first-child + [hidden]) { display: none; }
+.discover-page #catalogue-results-summary { color: var(--muted); margin: 0; font-size: .9rem; text-align: center; }
+@media(max-width: 900px) {
+  .marketplace-toolbar { grid-template-columns: minmax(0,1fr); gap: 1.25rem; }
+  .catalogue-source-controls { justify-content: space-between; }
+  .catalogue-source-field { width: min(100%, 20rem); min-width: 0; flex: 1; }
+}
+@media(max-width: 760px) {
+  .marketplace-toolbar { margin-bottom: 1.5rem; padding-bottom: 1.25rem; }
+  .discover-page .art-grid { gap: 1rem; }
+  .discover-page .art-card-copy { padding: 1rem .9rem .35rem; }
+  .discover-page .filters-panel { padding: 1rem; gap: .9rem; }
+}
+@media(max-width: 420px) {
+  .marketplace-toolbar .marketplace-search .button,
+  .marketplace-toolbar .filter-toggle { padding: .75rem .85rem; }
+}
+
+/* Keep provider settings isolated from the chat scroll area and main app dialog. */
+.artzy-assistant-dock .assistant-settings-dialog { pointer-events: auto; }
+.artzy-assistant-panel .assistant-panel-heading,
+.artzy-assistant-panel .global-chat-suggestions,
+.artzy-assistant-panel .global-composer { flex: 0 0 auto; }
+.artzy-assistant-panel .global-conversation { min-height: 0; flex: 1 1 auto; }
+.artzy-assistant-panel .global-composer { grid-template-columns: minmax(0,1fr) 7.25rem; align-items: stretch; }
+@media(max-width: 760px) {
+  .artzy-assistant-panel .global-composer { grid-template-columns: minmax(0,1fr) 6rem; }
+}

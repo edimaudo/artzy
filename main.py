@@ -221,6 +221,7 @@ def _render_app(request: Request, view: str, artwork_id: str = ""):
             "initial_artwork_id": artwork_id,
             "landing_feature": LANDING_FEATURED_ARTWORK,
         },
+        headers={"Cache-Control": "no-cache"},
     )
 
 

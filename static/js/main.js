@@ -376,9 +376,10 @@ async function loadMoreArtists() {
 let cataloguePage = 1;
 let catalogueHasMore = false;
 let catalogueMode = 'all';
-let catalogueTotal = 0;
 
 async function loadCatalogue(filters = currentFilters, {append = false} = {}) {
+  const summary = $('#catalogue-results-summary');
+  if (summary) { summary.textContent = ''; summary.hidden = true; }
   const modeControl = $('#catalogue-mode');
   catalogueMode = modeControl?.value || catalogueMode || 'all';
   const requestedPage = append ? cataloguePage + 1 : 1;
@@ -393,18 +394,11 @@ async function loadCatalogue(filters = currentFilters, {append = false} = {}) {
     const results = await fetchCatalogue(filters,'',{page:requestedPage,pageSize:24,mode:catalogueMode});
     currentCatalogue = append ? [...currentCatalogue,...results] : [...results];
     cataloguePage = results.page || requestedPage;
-    catalogueTotal = results.total ?? currentCatalogue.length;
     catalogueHasMore = results.hasMore === true;
     renderCatalogue(currentCatalogue,false);
-    const summary = $('#catalogue-results-summary');
-    if (summary) {
-      const sourceAvailable = results.sourceAvailable !== false;
-      const sourceSentence = catalogueMode === 'listings'
-        ? 'Source-linked sales listings.'
-        : catalogueMode === 'collection'
-          ? 'Public collection records are for discovery and are not sales listings.'
-          : 'Includes source-linked sales listings and public collection records.';
-      summary.textContent = `${currentCatalogue.length.toLocaleString('en-CA')} shown${catalogueTotal ? ` · ${catalogueTotal.toLocaleString('en-CA')} matching records` : ''}. ${sourceSentence}${!sourceAvailable ? ' The public collection feed is temporarily unavailable; curated sales listings remain available.' : ''}`;
+    if (summary && catalogueMode !== 'listings' && results.sourceAvailable === false) {
+      summary.textContent = 'Public collection search is temporarily unavailable.';
+      summary.hidden = false;
     }
     if (button) button.hidden = !catalogueHasMore;
   } catch (error) {
@@ -412,8 +406,11 @@ async function loadCatalogue(filters = currentFilters, {append = false} = {}) {
       currentCatalogue = catalogueMode === 'collection' ? [] : [...REFERENCE_ARTWORKS];
       renderCatalogue(currentCatalogue,false);
     }
-    const summary = $('#catalogue-results-summary');
-    if (summary) summary.textContent = 'The collection search is temporarily unavailable. Curated sales listings remain available.';
+    if (summary) {
+      summary.textContent = 'Artwork search is temporarily unavailable.';
+      summary.hidden = false;
+    }
+    if (button && !append) button.hidden = true;
   } finally {
     if (button) button.disabled = false;
   }
