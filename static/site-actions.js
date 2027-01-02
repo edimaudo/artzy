@@ -1,7 +1,7 @@
 // Standard nsDeploy / Worldwide Agentic Web site-action registration module.
 // Every action is local-only. The browser runtime owns argument validation,
 // confirmation, execution and result/unknown-outcome handling.
-import { ACTION_DEFINITIONS } from './static/js/core/actions.js';
+import { ACTION_DEFINITIONS } from './static/js/core/actions.js?v=20270102-recovery-v22';
 
 export function registerActions(actions) {
   if (!actions || typeof actions.register !== 'function') throw new TypeError('The action runtime must provide register().');

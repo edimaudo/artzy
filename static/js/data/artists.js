@@ -1,3 +1,5 @@
+import { REFERENCE_ARTWORKS } from './catalogue.js';
+
 /**
  * Artist learning profiles built from the artists' own Saatchi Art biographies.
  * The linked marketplace listing is an authentic work by the named artist.
@@ -77,3 +79,75 @@ export const ARTIST_PROFILES = [
     profileUrl:'https://www.saatchiart.com/en-ca/stevebyrnes'
   }
 ];
+
+
+// The directory and the assistant share the same curated records and search.
+const normalizeText = (value) => String(value ?? '').normalize('NFKD')
+  .replace(/\p{M}/gu, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+export function findCuratedArtists(query = '') {
+  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
+  return ARTIST_PROFILES.filter((artist) => {
+    const work = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
+    const haystack = normalizeText([artist.name,artist.location,artist.practice,artist.introduction,artist.learning,artist.lookFor,work?.title,work?.medium].filter(Boolean).join(' '));
+    return terms.every((term) => haystack.includes(term));
+  }).map((artist) => ({...artist,profileType:'curated'}));
+}
+
+export async function fetchArtistDirectoryPage(query = '', {page = 1, pageSize = 24, signal} = {}) {
+  const url = new URL('/api/artists/search',window.location.origin);
+  url.searchParams.set('q',String(query).trim().slice(0,160));
+  url.searchParams.set('page',String(page));
+  url.searchParams.set('page_size',String(pageSize));
+  const response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},signal});
+  if (!response.ok) throw new Error('Artist directory could not be loaded.');
+  return response.json();
+}
+
+export function mergeArtistRecords(records = []) {
+  const seen = new Set();
+  return records.filter((artist) => {
+    const name = normalizeText(artist?.name);
+    if (!name || seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+}
+
+// Only source-backed public artist fields are passed to the model. No personal
+// visitor data, credentials, collection or HTML are included.
+export function artistAssistantRecord(artist) {
+  const featured = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
+  const work = featured ? {
+    id:featured.id,title:featured.title,medium:featured.medium,year:featured.yearCreated,
+    style:featured.style,description:featured.artworkNote,sourceUrl:featured.sourceUrl
+  } : {
+    id:artist.featuredArtworkId,title:artist.featuredArtworkTitle,medium:artist.featuredArtworkMedium,
+    year:artist.featuredArtworkYear,sourceUrl:artist.sourceUrl
+  };
+  const allowed = {
+    id:artist.id,name:artist.name,location:artist.location,practice:artist.practice,
+    introduction:artist.introduction,lookFor:artist.lookFor,learning:artist.learning,
+    profileType:artist.profileType || 'collection-record',profileUrl:artist.profileUrl,
+    source:artist.source,sourceUrl:artist.sourceUrl,artworkCount:artist.artworkCount
+  };
+  const compact = (obj) => Object.fromEntries(Object.entries(obj).filter(([,v]) => typeof v === 'string' && v.trim() || typeof v === 'number' && Number.isFinite(v)).map(([k,v]) => [k,typeof v === 'string' ? v.slice(0,2000) : v]));
+  return {...compact(allowed),featuredArtwork:compact(work)};
+}
+
+export function findNamedArtistRecords(request, directoryRecords = []) {
+  const needle = ' ' + normalizeText(request) + ' ';
+  return mergeArtistRecords([...findCuratedArtists(),...directoryRecords])
+    .filter((artist) => {
+      const name = normalizeText(artist.name);
+      return name.length >= 4 && needle.includes(' ' + name + ' ');
+    }).slice(0,8).map(artistAssistantRecord);
+}
+
+export function filterDirectoryArtists(records, query) {
+  const terms = normalizeText(query).split(/\s+/).filter(Boolean);
+  return records.filter((artist) => {
+    const haystack = normalizeText([artist.name,artist.location,artist.practice,artist.introduction,artist.featuredArtworkTitle,artist.featuredArtworkMedium].filter(Boolean).join(' '));
+    return terms.every((term) => haystack.includes(term));
+  });
+}

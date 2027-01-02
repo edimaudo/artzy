@@ -1,5 +1,5 @@
 import { chatCompletion, getActiveProvider } from './router.js';
-import { ACTION_DEFINITIONS, APP_HELP } from './actions.js';
+import { ACTION_DEFINITIONS, APP_HELP } from './actions.js?v=20270102-recovery-v22';
 import { McpClient } from './mcp-client.js';
 import { assertSchemaDefinition, validateSchema } from './schema.js';
 import { manifestAllowsOrigin } from './origin-policy.js';

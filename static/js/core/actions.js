@@ -1,5 +1,5 @@
 import { fetchCatalogue, getArtworkById, hasConfirmedRentalOffer, sanitizeArtworkImageUrl } from '../data/catalogue.js';
-import { findCuratedArtists, fetchArtistDirectoryPage, mergeArtistRecords, artistAssistantRecord, filterDirectoryArtists, findNamedArtistRecords } from '../data/artists.js';
+import { findCuratedArtists, fetchArtistDirectoryPage, mergeArtistRecords, artistAssistantRecord, filterDirectoryArtists, findNamedArtistRecords } from '../data/artists.js?v=20270102-recovery-v22';
 import { getGuide, GUIDE_GROUPS } from '../data/guides.js';
 import { getCollection, getAcquisitionSelection, saveAcquisitionSelection } from './storage.js';
 import { validateSchema } from './schema.js';

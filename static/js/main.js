@@ -1,8 +1,7 @@
 import { REFERENCE_ARTWORKS, fetchCatalogue, getArtworkById, dimensionsLabel, sanitizeArtworkImageUrl, artworkImageUrl, artworkImageFallbackUrl, artworkImageFallbackUrls, hasConfirmedRentalOffer } from './data/catalogue.js';
-import { ARTIST_PROFILES, findCuratedArtists, fetchArtistDirectoryPage, findNamedArtistRecords } from './data/artists.js';
+import { ARTIST_PROFILES, findCuratedArtists, fetchArtistDirectoryPage, findNamedArtistRecords } from './data/artists.js?v=20270102-recovery-v22';
 import { getGuide, GUIDE_GROUPS } from './data/guides.js';
-import { SiteActions, ACTION_DEFINITIONS } from './core/actions.js';
-import { ArtzyAgentRuntime } from './core/agent-runtime.js';
+import { SiteActions, ACTION_DEFINITIONS } from './core/actions.js?v=20270102-recovery-v22';
 import { PeerNetworkClient } from './core/peer-network.js';
 import { createArtzyBackup, parseArtzyBackup } from './core/backup.js';
 import { getProviderDefaults, getActiveProvider, isProviderReady, chatCompletion } from './core/router.js';
@@ -99,6 +98,7 @@ const actionRegistrationPromise = (async () => {
     if (actionModuleUrl.origin !== window.location.origin || actionModuleUrl.username || actionModuleUrl.password || actionModuleUrl.hash) {
       throw new Error('The registered site-action module must be hosted on artzy’s own origin.');
     }
+    actionModuleUrl.searchParams.set('v','20270102-recovery-v22');
     const siteActionModule = await import(actionModuleUrl.href);
     const publishedActions = new Map();
     await siteActionModule.registerActions({
@@ -149,37 +149,52 @@ function readLocalAgentResources() {
 }
 const localAgentResources = readLocalAgentResources();
 
-const runtime = new ArtzyAgentRuntime({
-  ...(localAgentResources ? {
-    getNetwork: () => localAgentResources.network,
-    getManifest: () => localAgentResources.manifest,
-    getLinks: () => localAgentResources.links
-  } : {}),
-  actions:artActions,
-  registeredActions:registeredSiteActions,
-  requestConsent:showPeerConsent,
-  onToolEvent:(event) => {
-    executionEvents.unshift({...event, at:event.at || new Date().toISOString()});
-    executionEvents = executionEvents.slice(0,40);
-  },
-  onToolResult:(result, metadata = {}) => {
-    if (Array.isArray(result?.artworks)) {
-      currentCatalogue = result.artworks;
-      appendSearchCards(result.artworks);
-    }
-    if (metadata.action === 'save_acquisition_selection' && result?.status === 'succeeded') {
-      updateAcquisitionButton();
-      if (activeView === 'collection') renderCollection();
-    }
+// Keep ordinary pages independent of the optional AI runtime. Load it only
+// when the visitor submits a chat request; a failed import cannot stop the UI.
+let assistantRuntimePromise = null;
+function getAssistantRuntime() {
+  if (!assistantRuntimePromise) {
+    assistantRuntimePromise = (async () => {
+      const {ArtzyAgentRuntime} = await import('./core/agent-runtime.js?v=20270102-recovery-v22');
+      const runtime = new ArtzyAgentRuntime({
+        ...(localAgentResources ? {
+          getNetwork: () => localAgentResources.network,
+          getManifest: () => localAgentResources.manifest,
+          getLinks: () => localAgentResources.links
+        } : {}),
+        actions:artActions,
+        registeredActions:registeredSiteActions,
+        requestConsent:showPeerConsent,
+        onToolEvent:(event) => {
+          executionEvents.unshift({...event, at:event.at || new Date().toISOString()});
+          executionEvents = executionEvents.slice(0,40);
+        },
+        onToolResult:(result, metadata = {}) => {
+          if (Array.isArray(result?.artworks)) {
+            currentCatalogue = result.artworks;
+            appendSearchCards(result.artworks);
+          }
+          if (metadata.action === 'save_acquisition_selection' && result?.status === 'succeeded') {
+            updateAcquisitionButton();
+            if (activeView === 'collection') renderCollection();
+          }
+        }
+      });
+      
+      runtime.setRemoteNetworkRunner(async ({networkUrl,request,slyData = {},budget = null,deadline = 0,sourceManifest = null,peerPath = []}) => peerClient.loadAndRunNetwork({
+        networkUrl, request, partner:'Linked peer agent network',
+        purpose:'Load and run the linked network locally in the artzy browser.',
+        fields:[], slyData, budget, deadline:deadline || budget?.deadline || 0, sourceManifest, peerPath,
+        runNetwork:(network,front,prompt,privateContext = {},sharedBudget = null,peerContext = {}) => runtime.runExternalNetwork(network,front,prompt,{slyData:privateContext,budget:sharedBudget,manifest:peerContext.manifest,networkLinks:peerContext.networkLinks,linkDeclarations:peerContext.linkDeclarations,peerPath:peerContext.peerPath})
+      }));
+      return runtime;
+    })().catch(error => {
+      assistantRuntimePromise = null;
+      throw error;
+    });
   }
-});
-
-runtime.setRemoteNetworkRunner(async ({networkUrl,request,slyData = {},budget = null,deadline = 0,sourceManifest = null,peerPath = []}) => peerClient.loadAndRunNetwork({
-  networkUrl, request, partner:'Linked peer agent network',
-  purpose:'Load and run the linked network locally in the artzy browser.',
-  fields:[], slyData, budget, deadline:deadline || budget?.deadline || 0, sourceManifest, peerPath,
-  runNetwork:(network,front,prompt,privateContext = {},sharedBudget = null,peerContext = {}) => runtime.runExternalNetwork(network,front,prompt,{slyData:privateContext,budget:sharedBudget,manifest:peerContext.manifest,networkLinks:peerContext.networkLinks,linkDeclarations:peerContext.linkDeclarations,peerPath:peerContext.peerPath})
-}));
+  return assistantRuntimePromise;
+}
 
 function showToast(message) {
   const toast = $('#toast');
@@ -934,6 +949,7 @@ async function sendCuratorMessage(request) {
     const responseLines = appendMessage('assistant', '');
     let streamedText = '';
     const namedArtistRecords = findNamedArtistRecords(clean,dynamicArtists);
+    const runtime = await getAssistantRuntime();
     const result = await runtime.run(clean, recentHistory, {
       artistRecords:namedArtistRecords,
       slyData:{artzy_session:sessionContext},
