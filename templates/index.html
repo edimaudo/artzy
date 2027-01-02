@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20270102-local-curator-v17">
+  <link rel="stylesheet" href="/static/styles.css?v=20270102-compact-chat-v18">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -31,7 +31,6 @@
         <button type="button" data-scale="medium" aria-pressed="true" aria-label="Medium text">A</button>
         <button type="button" data-scale="large" aria-pressed="false" aria-label="Large text">A+</button>
       </div>
-      <button type="button" class="settings-button" id="settings-open">Settings</button>
     </div>
   </header>
 
@@ -156,7 +155,7 @@
     </section>
 
     <section class="page collection-page" id="collection-view" {% if initial_view != 'collection' %}hidden{% endif %} aria-labelledby="collection-heading">
-      <div class="section-title"><div><h1 id="collection-heading">My collection</h1><p>Artwork you have saved using the heart button.</p></div></div>
+      <div class="section-title"><div><h1 id="collection-heading">My collection</h1><p>Artwork you have saved using the heart button.</p></div><button type="button" class="button secondary" id="settings-open" aria-haspopup="dialog">Backup and restore</button></div>
       <section class="collection-section" aria-labelledby="collection-saved-artworks-heading">
         <h2 id="collection-saved-artworks-heading">Saved artworks</h2>
         <div class="art-grid" id="collection-grid"></div>
@@ -179,10 +178,7 @@
           <h2 id="assistant-heading">Ask artzy</h2>
           
         </div>
-        <div class="assistant-header-actions">
-          <button type="button" class="button secondary assistant-settings-button" id="assistant-settings-open" aria-label="Ask artzy settings" aria-haspopup="dialog" aria-controls="assistant-settings-dialog">Settings</button>
-          <button type="button" class="icon-close assistant-hide-button" id="assistant-hide" aria-label="Hide Ask artzy">×</button>
-        </div>
+        <button type="button" class="icon-close assistant-hide-button" id="assistant-hide" aria-label="Hide Ask artzy">×</button>
       </header>
       <div class="global-conversation" id="global-conversation" role="log" aria-label="Conversation with artzy" aria-live="polite" aria-relevant="additions text">
       </div>
@@ -195,6 +191,7 @@
         <label class="visually-hidden" for="assistant-curator-input">Ask artzy about artists, artworks, art history, materials or collecting</label>
         <textarea id="assistant-curator-input" rows="2" placeholder="Ask about art, artists, materials or collecting…"></textarea>
         <button type="submit" class="button primary">Send</button>
+        <button type="button" class="text-button assistant-settings-link" id="assistant-settings-open" aria-label="Ask artzy settings" aria-haspopup="dialog" aria-controls="assistant-settings-dialog">Settings</button>
       </form>
 
     </section>

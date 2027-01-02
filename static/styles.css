@@ -1104,8 +1104,6 @@ html, body, body *, button, input, select, textarea {
 /* Ask artzy owns its own settings dialog. Full-width fields keep configuration
    independent of the conversation and the main app's backup settings. */
 .assistant-panel-heading { align-items: center; }
-.assistant-header-actions { display: flex; align-items: center; gap: .65rem; flex: none; }
-.assistant-header-actions .assistant-settings-button { min-height: 2.5rem; padding: .5rem .95rem; }
 .assistant-settings-dialog { width: min(640px, calc(100vw - 2rem)); max-width: 640px; }
 .assistant-settings-dialog .assistant-settings-content { display: block; padding: 1.35rem 1.4rem 1.5rem; }
 .assistant-settings-dialog .assistant-provider-section { min-width: 0; }
@@ -1118,8 +1116,6 @@ html, body, body *, button, input, select, textarea {
 @media (max-width: 760px) {
   .assistant-settings-dialog { width: calc(100vw - 1rem); }
   .assistant-settings-dialog .assistant-settings-content { padding: 1rem; }
-  .assistant-header-actions { gap: .4rem; }
-  .assistant-header-actions .assistant-settings-button { padding: .5rem .7rem; }
 }
 @media (max-width: 420px) {
   .assistant-settings-dialog .settings-provider-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -1199,4 +1195,50 @@ html, body, body *, button, input, select, textarea {
 .artzy-assistant-panel .global-composer { grid-template-columns: minmax(0,1fr) 7.25rem; align-items: stretch; }
 @media(max-width: 760px) {
   .artzy-assistant-panel .global-composer { grid-template-columns: minmax(0,1fr) 6rem; }
+}
+
+
+/* Compact Ask artzy: half the previous 920px desktop width, with a
+   viewport-safe layout and a separate, unobtrusive settings link. */
+.artzy-assistant-dock {
+  width: min(460px, calc(100vw - 2rem));
+  max-width: 460px;
+}
+.artzy-assistant-dock .artzy-assistant-panel {
+  width: 100%;
+  min-width: 0;
+}
+.artzy-assistant-panel .assistant-panel-heading { padding: .9rem 1rem; }
+.artzy-assistant-panel .global-conversation { padding: .9rem 1rem; }
+.artzy-assistant-panel .global-chat-suggestions { gap: .4rem; padding: .65rem 1rem; }
+.artzy-assistant-panel .global-chat-suggestions .suggestion {
+  min-height: 2.35rem;
+  font-size: .78rem;
+  padding: .4rem .55rem;
+}
+.artzy-assistant-panel .global-composer {
+  grid-template-columns: minmax(0,1fr) 5.5rem;
+  gap: .45rem .6rem;
+  padding: .8rem 1rem .45rem;
+}
+.artzy-assistant-panel .global-composer .button {
+  width: 100%;
+  min-width: 0;
+}
+.artzy-assistant-panel .global-composer .assistant-settings-link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  color: var(--accent);
+  padding: .35rem .1rem;
+  min-height: 2rem;
+  font-size: .8rem;
+}
+@media (max-width: 760px) {
+  .artzy-assistant-dock { width: min(460px, calc(100vw - 1rem)); max-width: 460px; }
+}
+@media (max-width: 380px) {
+  .artzy-assistant-panel .global-composer {
+    grid-template-columns: minmax(0,1fr) 4.75rem;
+    padding-inline: .7rem;
+  }
 }
