@@ -1,5 +1,5 @@
 import { REFERENCE_ARTWORKS, fetchCatalogue, getArtworkById, dimensionsLabel, sanitizeArtworkImageUrl, artworkImageUrl, artworkImageFallbackUrl, artworkImageFallbackUrls, hasConfirmedRentalOffer } from './data/catalogue.js';
-import { ARTIST_PROFILES } from './data/artists.js';
+import { ARTIST_PROFILES, findCuratedArtists, fetchArtistDirectoryPage, findNamedArtistRecords } from './data/artists.js';
 import { getGuide, GUIDE_GROUPS } from './data/guides.js';
 import { SiteActions, ACTION_DEFINITIONS } from './core/actions.js';
 import { ArtzyAgentRuntime } from './core/agent-runtime.js';
@@ -47,7 +47,8 @@ let currentFilters = {};
 const artActions = new SiteActions({
   getCurrentArtworkId:() => currentArtwork?.id || null,
   getSelectedMode:() => acquisitionMode,
-  getArtwork:(id) => findArtwork(id),
+  getArtwork:(id) => currentArtwork?.id === id ? currentArtwork : findArtwork(id),
+  getDirectoryArtists:() => dynamicArtists,
   reviewAction:showActionReview,
   notify:showToast
 });
@@ -320,13 +321,7 @@ function renderArtists(query = '', append = false) {
   const grid = $('#artist-grid');
   if (!grid) return;
   const needle = String(query || '').trim().toLocaleLowerCase();
-  const terms = needle.split(/\s+/).filter(Boolean);
-  const curated = ARTIST_PROFILES.filter((artist) => {
-    if (!terms.length) return true;
-    const artwork = REFERENCE_ARTWORKS.find((item) => item.id === artist.featuredArtworkId);
-    const haystack = [artist.name,artist.location,artist.practice,artist.introduction,artist.learning,artist.lookFor,artwork?.title,artwork?.medium].filter(Boolean).join(' ').toLocaleLowerCase();
-    return terms.every((term) => haystack.includes(term));
-  }).map((artist) => ({...artist,profileType:'curated'}));
+  const curated = findCuratedArtists(query);
   const external = dynamicArtists.filter((artist) => !ARTIST_PROFILES.some((item) => item.name.toLocaleLowerCase() === String(artist.name || '').toLocaleLowerCase()));
   const records = [...curated,...external];
   const html = records.map((artist) => {
@@ -361,13 +356,7 @@ async function loadArtists(query = '') {
   const grid = $('#artist-grid');
   if (grid) grid.innerHTML = '<p class="settings-help">Loading artists…</p>';
   try {
-    const url = new URL('/api/artists/search',window.location.origin);
-    url.searchParams.set('q',artistQuery);
-    url.searchParams.set('page','1');
-    url.searchParams.set('page_size','24');
-    const response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});
-    if (!response.ok) throw new Error('Artist directory could not be loaded.');
-    const data = await response.json();
+    const data = await fetchArtistDirectoryPage(artistQuery,{page:1,pageSize:24});
     dynamicArtists = Array.isArray(data.artists) ? data.artists : [];
     artistTotal = Number(data.total || 0);
     artistHasMore = data.hasMore === true;
@@ -383,13 +372,7 @@ async function loadMoreArtists() {
   const button = $('#artist-load-more');
   if (button) button.disabled = true;
   try {
-    const url = new URL('/api/artists/search',window.location.origin);
-    url.searchParams.set('q',artistQuery);
-    url.searchParams.set('page',String(artistPage + 1));
-    url.searchParams.set('page_size','24');
-    const response = await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'}});
-    if (!response.ok) throw new Error('Artist directory could not be loaded.');
-    const data = await response.json();
+    const data = await fetchArtistDirectoryPage(artistQuery,{page:artistPage+1,pageSize:24});
     artistPage = Number(data.page || artistPage + 1);
     dynamicArtists = [...dynamicArtists,...(Array.isArray(data.artists) ? data.artists : [])];
     artistTotal = Number(data.total || artistTotal);
@@ -693,6 +676,7 @@ function appendSearchCards(artworks) {
 
 
 function reviewHtml({ name, effect, args, source }) {
+  if (name === 'get_my_collection') return '<p>Allow Ask artzy to read your requested saved artworks or acquisition options and share those records with your selected AI provider for this answer?</p><p>No API key or unrelated settings will be included.</p>';
   const effectLabel = effect === 'write' ? 'Local update' : 'Read action';
   const actionLabel = ({save_acquisition_selection:'Save acquisition option',search_local_artworks:'Search artwork catalogue',get_art_collecting_guide:'Open art learning guide'})[name] || 'Review action';
   const readableArgs = Object.fromEntries(Object.entries(args || {}).map(([key,value]) => [key.replaceAll('_',' '),value]));
@@ -703,9 +687,9 @@ function showActionReview(details) {
   return new Promise((resolve) => {
     pendingReview = details;
     reviewResolve = resolve;
-    $('#review-title').textContent = details.effect === 'irreversible' ? 'Confirm this request' : 'Review proposed update';
+    $('#review-title').textContent = details.name === 'get_my_collection' ? 'Allow collection access' : details.effect === 'irreversible' ? 'Confirm this request' : 'Review proposed update';
     $('#review-content').innerHTML = reviewHtml(details);
-    $('#review-approve').textContent = details.effect === 'irreversible' ? 'Confirm request' : 'Apply update';
+    $('#review-approve').textContent = details.name === 'get_my_collection' ? 'Allow access' : details.effect === 'irreversible' ? 'Confirm request' : 'Apply update';
     setDialogOpen('review-dialog', true);
     $('#review-approve').focus();
   });
@@ -949,7 +933,9 @@ async function sendCuratorMessage(request) {
     const sessionContext = buildAssistantSessionContext();
     const responseLines = appendMessage('assistant', '');
     let streamedText = '';
+    const namedArtistRecords = findNamedArtistRecords(clean,dynamicArtists);
     const result = await runtime.run(clean, recentHistory, {
+      artistRecords:namedArtistRecords,
       slyData:{artzy_session:sessionContext},
       onContentDelta:(delta) => {
         streamedText += delta;
@@ -1250,7 +1236,7 @@ function buildAssistantSessionContext() {
     const learning = {};
     if (activeLearnQuery) learning.search = activeLearnQuery;
     if (activeLearnSection) learning.section = activeLearnSection;
-    if (selectedGuide?.title) learning.article = selectedGuide.title;
+    if (selectedGuide?.title) { learning.article = selectedGuide.title; learning.topicId = activeLearnTopic; }
     context.learning = learning;
   }
   return context;
