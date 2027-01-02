@@ -127,7 +127,33 @@ const peerClient = new PeerNetworkClient({
   }
 });
 
+// First-party chat receives its own graph, manifest and link map with the page.
+// Public JSON routes remain available for other Agentic Web sites, but an
+// unavailable publication endpoint must not prevent local inference.
+function readLocalAgentResources() {
+  const source = $('#artzy-local-agent-resources');
+  if (!source) return null;
+  try {
+    const origin = window.location.origin;
+    const data = JSON.parse(source.textContent, (_key, value) => {
+      if (typeof value !== 'string') return value;
+      return value.replaceAll('https://artzy-agent-mcp.invalid/api/mcp', origin + '/api/mcp')
+        .replaceAll('https://artzy-agent.invalid/artzy', origin + '/artzy');
+    });
+    return data.network && data.manifest && data.links ? data : null;
+  } catch (error) {
+    console.warn('[artzy] Local agent configuration could not be read.', error);
+    return null;
+  }
+}
+const localAgentResources = readLocalAgentResources();
+
 const runtime = new ArtzyAgentRuntime({
+  ...(localAgentResources ? {
+    getNetwork: () => localAgentResources.network,
+    getManifest: () => localAgentResources.manifest,
+    getLinks: () => localAgentResources.links
+  } : {}),
   actions:artActions,
   registeredActions:registeredSiteActions,
   requestConsent:showPeerConsent,

@@ -37,7 +37,7 @@ Ask artzy is available across pages through a bottom-right launcher. Its panel o
 
 AI chat uses the browser-run agent network and an OpenAI-compatible inference router. BYOK profiles are tab-scoped and are never written to IndexedDB, backups, action arguments or peer requests. Supported choices include OpenAI, OpenRouter, Mozilla Otari, local Ollama and a custom compatible endpoint. Browsing, catalogue search, artist learning, guides, favourites and local acquisition saves do not require AI configuration.
 
-The public Agentic Web resources are served by artzy itself: `/agent-manifest.json`, `/artzy.network.json`, `/links.json`, `/runtime.js`, `/site-actions.js` and `/api/mcp`. The published portable network contains `gallery_curator` and `art_historian_educator`. Local site actions support catalogue search, guide retrieval and saving an acquisition selection. Optional peer-network composition remains a generic runtime capability and is not required by artzy.
+First-party Ask artzy receives its network configuration with the app HTML, so it does not require a separate fetch of public agent resources. The public Agentic Web resources remain served by artzy itself: `/agent-manifest.json`, `/artzy.network.json`, `/links.json`, `/runtime.js`, `/site-actions.js` and `/api/mcp`. The published portable network contains `gallery_curator` and `art_historian_educator`. Local site actions support catalogue search, guide retrieval and saving an acquisition selection. Optional peer-network composition remains a generic runtime capability and is not required by artzy.
 
 ## Run locally
 

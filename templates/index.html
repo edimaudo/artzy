@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20270102-marketplace-chat-v16">
+  <link rel="stylesheet" href="/static/styles.css?v=20270102-local-curator-v17">
 </head>
 <body data-initial-view="{{ initial_view|default('discover') }}" data-initial-artwork-id="{{ initial_artwork_id|default('') }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -245,6 +245,7 @@
 
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/static/js/main.js?v=20270102-marketplace-chat-v16"></script>
+  <script type="application/json" id="artzy-local-agent-resources">{{ local_agent_resources | tojson }}</script>
+  <script type="module" src="/static/js/main.js?v=20270102-local-curator-v17"></script>
 </body>
 </html>

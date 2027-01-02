@@ -20,6 +20,8 @@ from fastapi.templating import Jinja2Templates
 
 from catalogue_service import ONTARIO_COLLECTION_SOURCE_URL, load_catalogue_records, get_catalogue_artwork, search_art_collection, search_catalogue_artists
 
+from agent_public_data import BUNDLED_AGENT_RESOURCES
+
 from agent_mcp import (
     MCP_LATEST_PROTOCOL_VERSION, MCP_LEGACY_PROTOCOL_VERSIONS, SUPPORTED_PROTOCOL_VERSIONS, MAX_BODY_BYTES,
     handle_mcp, mcp_error_response, validate_modern_headers, validate_origin_header,
@@ -220,6 +222,11 @@ def _render_app(request: Request, view: str, artwork_id: str = ""):
             "initial_view": view,
             "initial_artwork_id": artwork_id,
             "landing_feature": LANDING_FEATURED_ARTWORK,
+            "local_agent_resources": {
+                "network": _read_public_agent_resource("artzy.network.json"),
+                "manifest": _read_public_agent_resource("agent-manifest.json"),
+                "links": _read_public_agent_resource("links.json"),
+            },
         },
         headers={"Cache-Control": "no-cache"},
     )
@@ -411,12 +418,20 @@ def _replace_public_placeholders(value: Any, base_url: str) -> Any:
     return value
 
 
-def _public_json(filename: str, request: Request) -> JSONResponse:
+def _read_public_agent_resource(filename: str) -> Any:
+    # Use the authored resource when packaged; the imported fallback also works
+    # if a serverless deployment omits static/public from its Python bundle.
     path = PUBLIC_DIR / filename
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail="Public agent resource not found.")
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    if filename in BUNDLED_AGENT_RESOURCES:
+        return BUNDLED_AGENT_RESOURCES[filename]
+    raise HTTPException(status_code=404, detail="Public agent resource not found.")
+
+
+def _public_json(filename: str, request: Request) -> JSONResponse:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = _read_public_agent_resource(filename)
         base_url = _public_origin(request)
         payload = _replace_public_placeholders(payload, base_url)
         if filename == "agent-manifest.json":
